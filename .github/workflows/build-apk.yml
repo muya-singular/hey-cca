@@ -34,18 +34,23 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Download offline wake-word model
+      - name: Download compatible FP32 English wake-word model
         shell: bash
         run: |
-          MODEL_DIR="app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile"
+          MODEL_NAME="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+          MODEL_DIR="app/src/main/assets/$MODEL_NAME"
           mkdir -p app/src/main/assets
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2" -o /tmp/heycca-kws.tar.bz2
+          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODEL_NAME.tar.bz2" -o /tmp/heycca-kws.tar.bz2
           tar -xjf /tmp/heycca-kws.tar.bz2 -C app/src/main/assets
           test -s "$MODEL_DIR/tokens.txt"
-          python -m pip install --disable-pip-version-check sherpa-onnx sentencepiece pypinyin
+          test -s "$MODEL_DIR/bpe.model"
+          test -s "$MODEL_DIR/encoder-epoch-12-avg-2-chunk-16-left-64.onnx"
+          test -s "$MODEL_DIR/decoder-epoch-12-avg-2-chunk-16-left-64.onnx"
+          test -s "$MODEL_DIR/joiner-epoch-12-avg-2-chunk-16-left-64.onnx"
+          python -m pip install --disable-pip-version-check sherpa-onnx==2.0.4 sentencepiece pypinyin
           printf 'HEY CCA :2.0 #0.25 @HEY_CCA\\n' > /tmp/heycca-keywords.txt
           sherpa-onnx-cli text2token --tokens "$MODEL_DIR/tokens.txt" --tokens-type bpe --bpe-model "$MODEL_DIR/bpe.model" /tmp/heycca-keywords.txt "$MODEL_DIR/keywords.txt"
-          test -s "$MODEL_DIR/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
+          test -s "$MODEL_DIR/keywords.txt"
 
       - name: Run unit tests and build debug APK
         run: gradle --no-daemon clean testDebugUnitTest assembleDebug
