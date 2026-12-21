@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var message by mutableStateOf("Tap the button and speak.")
     private var status by mutableStateOf("Ready")
     private var listening by mutableStateOf(false)
+    private var handsFreeEnabled = false
     private var shizukuStatus by mutableStateOf("Checking Shizuku…")
     private var rebootBinding by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -327,6 +328,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startWakeWordListener() {
+        handsFreeEnabled = true
         try {
             val serviceIntent = Intent(this, WakeWordService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
@@ -395,6 +397,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     override fun onError(error: Int) {
                         listening = false
                         status = speechErrorMessage(error)
+                        if (handsFreeEnabled) {
+                            mainHandler.postDelayed({
+                                if (!isFinishing) startWakeWordListener()
+                            }, 1200L)
+                        }
                     }
 
                     override fun onResults(results: Bundle?) {
@@ -409,8 +416,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         } else {
                             message = spokenText
                             status = "Command received"
-                            startWakeWordListener()
                             handleVoiceCommand(spokenText)
+                            if (handsFreeEnabled && !commandRestartsPhone(spokenText)) {
+                                mainHandler.postDelayed({
+                                    if (!isFinishing) startWakeWordListener()
+                                }, 1200L)
+                            }
                         }
                     }
 
@@ -433,6 +444,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             status = "Could not start speech recognition"
             message = e.localizedMessage ?: "Please try again."
         }
+    }
+
+    private fun commandRestartsPhone(spokenText: String): Boolean {
+        val command = spokenText.lowercase(Locale.ROOT).trim()
+        return command.contains("restart my phone") ||
+            command.contains("reboot my phone") ||
+            command == "restart phone" ||
+            command == "reboot phone" ||
+            command == "restart the phone"
     }
 
     private fun handleVoiceCommand(spokenText: String) {
@@ -535,6 +555,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopListening() {
+        handsFreeEnabled = false
         speechRecognizer?.stopListening()
         listening = false
         status = "Stopped listening"
