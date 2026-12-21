@@ -111,6 +111,10 @@ class WakeWordService : Service() {
             ).apply { acquire() }
 
             recorder?.startRecording()
+            if (recorder?.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IllegalStateException("Microphone did not enter recording state")
+            }
+            updateNotification("Listening for “Hey CCA” or “Hi CCA”. Audio stays on this phone.")
             val samplesBuffer = ShortArray(1600)
 
             while (running.get()) {
