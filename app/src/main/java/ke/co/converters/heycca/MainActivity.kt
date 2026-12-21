@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var shizukuStatus by mutableStateOf("Checking Shizuku…")
     private var rebootBinding by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val rebootTimeout = Runnable {
+    private val rebootTimeout: Runnable = Runnable {
         if (rebootBinding) {
             rebootBinding = false
             status = "Shizuku reboot service timed out. Check Shizuku authorization and try again."
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private val userServiceArgs by lazy {
+    private val userServiceArgs: Shizuku.UserServiceArgs by lazy {
         Shizuku.UserServiceArgs(
             ComponentName(packageName, PrivilegedCommandUserService::class.java.name)
         )
@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             .version(1)
     }
 
-    private val rebootConnection = object : ServiceConnection {
+    private val rebootConnection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             mainHandler.removeCallbacks(rebootTimeout)
             rebootBinding = false
@@ -476,13 +476,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         rebootBinding = true
         status = "Requesting restart…"
         try {
-            val bound = Shizuku.bindUserService(userServiceArgs, rebootConnection)
-            if (!bound) {
-                rebootBinding = false
-                status = "Shizuku refused the reboot service request"
-                speak("Shizuku refused the reboot service request. Check its authorization.")
-                return
-            }
+            Shizuku.bindUserService(userServiceArgs, rebootConnection)
             mainHandler.postDelayed(rebootTimeout, 15000L)
         } catch (e: Exception) {
             mainHandler.removeCallbacks(rebootTimeout)
