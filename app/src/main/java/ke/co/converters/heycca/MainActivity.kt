@@ -154,6 +154,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         updateShizukuStatus()
 
         setContent {
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) enableHandsFreeMode() else {
+                    status = "Notification permission is recommended for hands-free mode"
+                    enableHandsFreeMode()
+                }
+            }
+
             val microphonePermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -263,7 +272,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(
-                                onClick = { enableHandsFreeMode() },
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else enableHandsFreeMode()
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("ENABLE HEY CCA HANDS-FREE")
@@ -285,6 +298,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            status = "Hey CCA activated"
+            message = "I heard you. What can I do?"
+            mainHandler.postDelayed({ beginListening() }, 600L)
         }
     }
 
@@ -390,8 +409,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         } else {
                             message = spokenText
                             status = "Command received"
-                            handleVoiceCommand(spokenText)
                             startWakeWordListener()
+                            handleVoiceCommand(spokenText)
                         }
                     }
 
