@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -141,6 +142,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
 
         textToSpeech = TextToSpeech(this, this)
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
@@ -257,6 +262,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
 
                             Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { enableHandsFreeMode() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("ENABLE HEY CCA HANDS-FREE")
+                            }
+
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "Try: “open WhatsApp” or “restart my phone”",
                                 color = Color(0xFF8190AA),
@@ -264,7 +277,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Voice is started manually in this version.",
+                                text = "Hands-free mode listens for “Hey CCA” offline.",
                                 color = Color(0xFF687995),
                                 fontSize = 10.sp
                             )
@@ -282,6 +295,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "Connected and authorized"
                 else -> "Connected — permission needed"
             }
+        }
+    }
+
+    private fun enableHandsFreeMode() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_PERMISSION_REQUEST)
+            status = "Allow microphone access, then tap hands-free again"
+            return
+        }
+        startWakeWordListener()
+    }
+
+    private fun startWakeWordListener() {
+        try {
+            val serviceIntent = Intent(this, WakeWordService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            status = "Hands-free listening is starting"
+            message = "Say “Hey CCA” when the listening notification appears."
+        } catch (e: Exception) {
+            status = "Could not start hands-free mode"
+            message = e.localizedMessage ?: "Check microphone permission."
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false)) {
+            message = "I heard you. What can I do?"
+            status = "Hey CCA activated"
+            beginListening()
         }
     }
 
@@ -346,6 +391,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             message = spokenText
                             status = "Command received"
                             handleVoiceCommand(spokenText)
+                            startWakeWordListener()
                         }
                     }
 
@@ -529,5 +575,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val SHIZUKU_PERMISSION_REQUEST = 7301
+        private const val MICROPHONE_PERMISSION_REQUEST = 7302
     }
 }
