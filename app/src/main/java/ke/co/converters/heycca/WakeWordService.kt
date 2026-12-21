@@ -124,7 +124,9 @@ class WakeWordService : Service() {
                         currentSpotter.decode(currentStream)
                         val keyword = currentSpotter.getResult(currentStream).keyword
                         if (keyword.contains("HEY_CCA", ignoreCase = true) ||
-                            keyword.contains("HEY CCA", ignoreCase = true)
+                            keyword.contains("HEY CCA", ignoreCase = true) ||
+                            keyword.contains("HI_CCA", ignoreCase = true) ||
+                            keyword.contains("HI CCA", ignoreCase = true)
                         ) {
                             currentSpotter.reset(currentStream)
                             onWakeWordDetected()
@@ -203,7 +205,7 @@ class WakeWordService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Hey CCA is listening")
-            .setContentText("Say “Hey CCA” to activate your assistant. Audio stays on this phone.")
+            .setContentText("Say “Hey CCA” or “Hi CCA” to activate your assistant. Audio stays on this phone.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopIntent)
