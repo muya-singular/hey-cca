@@ -56,20 +56,22 @@ class WakeWordService : Service() {
         if (running.compareAndSet(false, true)) {
             worker = thread(name = "HeyCCA-WakeWord") { runDetector() }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun runDetector() {
         try {
-            val modelDir = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile"
+            // Use the official FP32 GigaSpeech model variant. The previous mixed
+            // INT8/FP32 mobile graph triggered an ONNX Reshape SIGABRT on-device.
+            val modelDir = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
             val model = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
-                    encoder = "$modelDir/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                    encoder = "$modelDir/encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
                     decoder = "$modelDir/decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-                    joiner = "$modelDir/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
+                    joiner = "$modelDir/joiner-epoch-12-avg-2-chunk-16-left-64.onnx"
                 ),
                 tokens = "$modelDir/tokens.txt",
-                numThreads = 2,
+                numThreads = 1,
                 provider = "cpu",
                 modelType = "zipformer2"
             )
