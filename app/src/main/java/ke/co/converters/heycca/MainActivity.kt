@@ -250,9 +250,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Button(
                                 onClick = {
-                                    if (listening) stopListening()
-                                    else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        beginListening()
+                                    if (listening) {
+                                        stopListening()
+                                    } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        // The offline wake-word service owns AudioRecord. Stop it
+                                        // before starting Android SpeechRecognizer; Android does
+                                        // not reliably allow both to capture the microphone.
+                                        val resumeHandsFree = handsFreeEnabled
+                                        stopWakeWordService()
+                                        mainHandler.postDelayed({
+                                            if (resumeHandsFree) handsFreeEnabled = true
+                                            beginListening()
+                                        }, 650L)
                                     } else {
                                         microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                                     }
@@ -325,6 +334,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
         startWakeWordListener()
+    }
+
+    private fun stopWakeWordService() {
+        try {
+            stopService(Intent(this, WakeWordService::class.java))
+        } catch (_: Exception) {
+            // Service may already be stopped.
+        }
     }
 
     private fun startWakeWordListener() {
@@ -432,8 +449,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                // Use a widely supported English recognition locale instead of a
+                // device-specific regional locale that may not have a recognizer model.
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Hey CCA")
             }
 
@@ -556,7 +577,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun stopListening() {
         handsFreeEnabled = false
-        speechRecognizer?.stopListening()
+        try { speechRecognizer?.cancel() } catch (_: Exception) { }
+        try { speechRecognizer?.destroy() } catch (_: Exception) { }
+        speechRecognizer = null
+        stopWakeWordService()
         listening = false
         status = "Stopped listening"
     }
