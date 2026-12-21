@@ -48,7 +48,7 @@ jobs:
           test -s "$MODEL_DIR/decoder-epoch-12-avg-2-chunk-16-left-64.onnx"
           test -s "$MODEL_DIR/joiner-epoch-12-avg-2-chunk-16-left-64.onnx"
           python -m pip install --disable-pip-version-check sherpa-onnx==2.0.4 sentencepiece pypinyin
-          printf 'HEY CCA :2.0 #0.25 @HEY_CCA\\n' > /tmp/heycca-keywords.txt
+          printf 'HEY CCA :2.0 #0.25 @HEY_CCA\\nHI CCA :2.0 #0.25 @HI_CCA\\n' > /tmp/heycca-keywords.txt
           sherpa-onnx-cli text2token --tokens "$MODEL_DIR/tokens.txt" --tokens-type bpe --bpe-model "$MODEL_DIR/bpe.model" /tmp/heycca-keywords.txt "$MODEL_DIR/keywords.txt"
           test -s "$MODEL_DIR/keywords.txt"
 
