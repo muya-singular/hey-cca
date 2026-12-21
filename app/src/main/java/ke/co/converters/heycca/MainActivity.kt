@@ -1,9 +1,12 @@
 package ke.co.converters.heycca
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.IBinder
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -26,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rikka.shizuku.Shizuku
+import ke.co.converters.heycca.shizuku.IPrivilegedCommandService
+import ke.co.converters.heycca.shizuku.PrivilegedCommandUserService
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -38,6 +43,54 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var listening by mutableStateOf(false)
     private var shizukuState by mutableStateOf("Checking Shizuku…")
     private val worker = Executors.newSingleThreadExecutor()
+    private var rebootPending = false
+
+    private val rebootServiceArgs by lazy(LazyThreadSafetyMode.NONE) {
+        Shizuku.UserServiceArgs(
+            ComponentName(packageName, PrivilegedCommandUserService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("reboot")
+            .tag("heycca-privileged-reboot")
+            .version(1)
+    }
+
+    private val rebootServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (service == null) {
+                runOnUiThread {
+                    rebootPending = false
+                    status = "Privileged service returned no binder"
+                    speak("I could not connect to the privileged reboot service.")
+                }
+                return
+            }
+            try {
+                val result = IPrivilegedCommandService.Stub.asInterface(service).reboot()
+                runOnUiThread {
+                    rebootPending = false
+                    if (result == "REBOOT_DISPATCHED") {
+                        status = "Restart command dispatched"
+                        speak("Restarting your phone now.")
+                    } else {
+                        status = "Restart was not dispatched"
+                        speak("The restart command was not dispatched.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    rebootPending = false
+                    status = "Restart failed: ${error.message ?: "Shizuku service error"}"
+                    speak("I could not restart the phone. ${error.message ?: "The privileged service failed."}")
+                }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            rebootPending = false
+            runOnUiThread { shizukuState = "Shizuku user service disconnected" }
+        }
+    }
 
     private val binderListener = Shizuku.OnBinderReceivedListener { refreshShizukuState() }
     private val binderDeadListener = Shizuku.OnBinderDeadListener { runOnUiThread { shizukuState = "Shizuku disconnected" } }
@@ -189,6 +242,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun rebootPhone() {
+        if (rebootPending) {
+            status = "Restart request already in progress"
+            return
+        }
         if (!Shizuku.pingBinder()) {
             status = "Cannot restart: Shizuku is unavailable"
             speak("I cannot restart the phone because Shizuku is not running. Start Shizuku and try again.")
@@ -200,21 +257,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             requestShizukuPermission()
             return
         }
-        status = "Sending restart command…"
-        speak("Restarting your phone now.")
-        worker.execute {
-            try {
-                val process = Shizuku.newProcess(arrayOf("sh", "-c", "reboot"), null, null)
-                val exitCode = process.waitFor()
-                runOnUiThread {
-                    if (exitCode != 0) {
-                        status = "Restart command failed ($exitCode)"
-                        speak("The restart command failed.")
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread { status = "Restart failed: ${e.message ?: "Shizuku error"}"; speak("I could not restart the phone.") }
-            }
+
+        rebootPending = true
+        status = "Connecting to privileged reboot service…"
+        try {
+            Shizuku.bindUserService(rebootServiceArgs, rebootServiceConnection)
+        } catch (error: Exception) {
+            rebootPending = false
+            status = "Could not start reboot service: ${error.message ?: "Shizuku error"}"
+            speak("I could not start the privileged reboot service.")
         }
     }
 
@@ -257,6 +308,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Shizuku.removeBinderReceivedListener(binderListener)
         Shizuku.removeBinderDeadListener(binderDeadListener)
         Shizuku.removeRequestPermissionResultListener(permissionListener)
+        try {
+            Shizuku.unbindUserService(rebootServiceArgs, rebootServiceConnection, true)
+        } catch (_: Exception) { }
         recognizer?.destroy(); tts?.stop(); tts?.shutdown(); worker.shutdownNow()
         super.onDestroy()
     }
