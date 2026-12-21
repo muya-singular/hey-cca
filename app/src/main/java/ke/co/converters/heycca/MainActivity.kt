@@ -7,6 +7,8 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -61,6 +63,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var listening by mutableStateOf(false)
     private var shizukuStatus by mutableStateOf("Checking Shizuku…")
     private var rebootBinding by mutableStateOf(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val rebootTimeout = Runnable {
+        if (rebootBinding) {
+            rebootBinding = false
+            status = "Shizuku reboot service timed out. Check Shizuku authorization and try again."
+            speak("The reboot service did not respond. Please check Shizuku and try again.")
+            try { Shizuku.unbindUserService(userServiceArgs, rebootConnection, true) } catch (_: Exception) { }
+        }
+    }
 
     private val userServiceArgs by lazy {
         Shizuku.UserServiceArgs(
@@ -74,6 +85,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val rebootConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            mainHandler.removeCallbacks(rebootTimeout)
             rebootBinding = false
             if (binder == null) {
                 status = "Reboot service did not connect"
@@ -84,6 +96,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             try {
                 val service = IPrivilegedCommandService.Stub.asInterface(binder)
                 val result = service.reboot()
+                try { Shizuku.unbindUserService(userServiceArgs, this, true) } catch (_: Exception) { }
                 status = if (result == "REBOOT_DISPATCHED") {
                     "Restart command sent"
                 } else {
@@ -97,6 +110,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            mainHandler.removeCallbacks(rebootTimeout)
             rebootBinding = false
             shizukuStatus = "Shizuku service disconnected"
         }
@@ -397,10 +411,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         rebootBinding = true
         status = "Requesting restart…"
         try {
-            Shizuku.bindUserService(userServiceArgs, rebootConnection)
+            val bound = Shizuku.bindUserService(userServiceArgs, rebootConnection)
+            if (!bound) {
+                rebootBinding = false
+                status = "Shizuku refused the reboot service request"
+                speak("Shizuku refused the reboot service request. Check its authorization.")
+                return
+            }
+            mainHandler.postDelayed(rebootTimeout, 15000L)
         } catch (e: Exception) {
+            mainHandler.removeCallbacks(rebootTimeout)
             rebootBinding = false
-            status = "Could not connect to Shizuku service"
+            status = "Could not connect to Shizuku service: ${e.message ?: "unknown error"}"
             speak("The restart service could not be started.")
         }
     }
@@ -492,6 +514,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Shizuku.removeBinderDeadListener(binderDeadListener)
         Shizuku.removeRequestPermissionResultListener(permissionResultListener)
 
+        mainHandler.removeCallbacks(rebootTimeout)
         try {
             Shizuku.unbindUserService(userServiceArgs, rebootConnection, true)
         } catch (_: Exception) {
