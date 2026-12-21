@@ -81,8 +81,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         )
             .daemon(false)
             .processNameSuffix("reboot")
-            .tag("hey-cca-reboot")
-            .version(1)
+            .tag("hey-cca-reboot-v2")
+            .version(2)
     }
 
     private val rebootConnection: ServiceConnection = object : ServiceConnection {
