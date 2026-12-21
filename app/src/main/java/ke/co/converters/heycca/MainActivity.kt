@@ -7,6 +7,8 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.MediaStore
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -16,11 +18,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,138 +49,211 @@ import rikka.shizuku.Shizuku
 import ke.co.converters.heycca.shizuku.IPrivilegedCommandService
 import ke.co.converters.heycca.shizuku.PrivilegedCommandUserService
 import java.util.Locale
-import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var status by mutableStateOf("Ready when you are")
-    private var transcript by mutableStateOf("Tap the microphone and speak a command.")
-    private var listening by mutableStateOf(false)
-    private var shizukuState by mutableStateOf("Checking Shizuku…")
-    private val worker = Executors.newSingleThreadExecutor()
-    private var rebootPending = false
 
-    private val rebootServiceArgs by lazy(LazyThreadSafetyMode.NONE) {
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+
+    private var message by mutableStateOf("Tap the button and speak.")
+    private var status by mutableStateOf("Ready")
+    private var listening by mutableStateOf(false)
+    private var shizukuStatus by mutableStateOf("Checking Shizuku…")
+    private var rebootBinding by mutableStateOf(false)
+
+    private val userServiceArgs by lazy {
         Shizuku.UserServiceArgs(
             ComponentName(packageName, PrivilegedCommandUserService::class.java.name)
         )
             .daemon(false)
             .processNameSuffix("reboot")
-            .tag("heycca-privileged-reboot")
+            .tag("hey-cca-reboot")
             .version(1)
     }
 
-    private val rebootServiceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            if (service == null) {
-                runOnUiThread {
-                    rebootPending = false
-                    status = "Privileged service returned no binder"
-                    speak("I could not connect to the privileged reboot service.")
-                }
+    private val rebootConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            rebootBinding = false
+            if (binder == null) {
+                status = "Reboot service did not connect"
+                speak("The reboot service did not connect.")
                 return
             }
+
             try {
-                val result = IPrivilegedCommandService.Stub.asInterface(service).reboot()
-                runOnUiThread {
-                    rebootPending = false
-                    if (result == "REBOOT_DISPATCHED") {
-                        status = "Restart command dispatched"
-                        speak("Restarting your phone now.")
-                    } else {
-                        status = "Restart was not dispatched"
-                        speak("The restart command was not dispatched.")
-                    }
+                val service = IPrivilegedCommandService.Stub.asInterface(binder)
+                val result = service.reboot()
+                status = if (result == "REBOOT_DISPATCHED") {
+                    "Restart command sent"
+                } else {
+                    "Restart command was not sent"
                 }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    rebootPending = false
-                    status = "Restart failed: ${error.message ?: "Shizuku service error"}"
-                    speak("I could not restart the phone. ${error.message ?: "The privileged service failed."}")
-                }
+                speak(if (result == "REBOOT_DISPATCHED") "Restarting your phone." else "The restart command was not sent.")
+            } catch (e: Exception) {
+                status = "Restart failed: ${e.message ?: "service error"}"
+                speak("I could not restart the phone.")
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            rebootPending = false
-            runOnUiThread { shizukuState = "Shizuku user service disconnected" }
+            rebootBinding = false
+            shizukuStatus = "Shizuku service disconnected"
         }
     }
 
-    private val binderListener = Shizuku.OnBinderReceivedListener { refreshShizukuState() }
-    private val binderDeadListener = Shizuku.OnBinderDeadListener { runOnUiThread { shizukuState = "Shizuku disconnected" } }
-    private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        if (requestCode == SHIZUKU_REQUEST) {
-            runOnUiThread {
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    shizukuState = "Shizuku permission granted"
-                    speak("Hey CCA is ready to restart your phone when you ask.")
-                } else {
-                    shizukuState = "Shizuku permission denied"
-                    speak("Shizuku permission was not granted.")
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        updateShizukuStatus()
+    }
+
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        runOnUiThread { shizukuStatus = "Shizuku is disconnected" }
+    }
+
+    private val permissionResultListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == SHIZUKU_PERMISSION_REQUEST) {
+                runOnUiThread {
+                    if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                        shizukuStatus = "Connected and authorized"
+                        speak("Hey CCA is authorized.")
+                    } else {
+                        shizukuStatus = "Permission denied"
+                        speak("Shizuku permission was denied.")
+                    }
                 }
             }
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
-        Shizuku.addBinderReceivedListenerSticky(binderListener)
+
+        textToSpeech = TextToSpeech(this, this)
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
-        Shizuku.addRequestPermissionResultListener(permissionListener)
-        refreshShizukuState()
+        Shizuku.addRequestPermissionResultListener(permissionResultListener)
+        updateShizukuStatus()
 
         setContent {
-            val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (granted) startListening() else {
-                    status = "Microphone permission required"
-                    transcript = "Allow microphone access in Android settings to use voice commands."
+            val microphonePermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) beginListening() else {
+                    status = "Microphone permission is required"
+                    message = "Allow microphone access in Android settings."
                 }
             }
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF4F8CFF), background = Color(0xFF0B1020))) {
-                Surface(Modifier.fillMaxSize(), color = Color(0xFF0B1020)) {
+
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF4D8DFF),
+                background = Color(0xFF0A1020),
+                surface = Color(0xFF121D33)
+            )) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color(0xFF0A1020)
+                ) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 30.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("HEY CCA", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                            Text("Your personal voice assistant", color = Color(0xFF9AA8C4), fontSize = 14.sp)
+                            Text(
+                                text = "HEY CCA",
+                                color = Color.White,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 3.sp
+                            )
+                            Text(
+                                text = "Your Android voice assistant",
+                                color = Color(0xFF9BAAC5),
+                                fontSize = 14.sp
+                            )
                         }
+
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(190.dp).background(Color(0xFF172746), CircleShape), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(148.dp).background(if (listening) Color(0xFF2563EB) else Color(0xFF1D4ED8), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(if (listening) "•••" else "CCA", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                            Box(
+                                modifier = Modifier
+                                    .size(176.dp)
+                                    .background(Color(0xFF172B50), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(132.dp)
+                                        .background(
+                                            if (listening) Color(0xFF2563EB) else Color(0xFF1D4ED8),
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (listening) "•••" else "CCA",
+                                        color = Color.White,
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
-                            Spacer(Modifier.height(22.dp))
+
+                            Spacer(Modifier.height(24.dp))
                             Text(status, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(10.dp))
-                            Text(transcript, color = Color(0xFFB8C4D9), fontSize = 15.sp, textAlign = TextAlign.Center)
+                            Text(
+                                message,
+                                color = Color(0xFFB8C5DA),
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center
+                            )
                             Spacer(Modifier.height(18.dp))
-                            Text("Shizuku: $shizukuState", color = if (shizukuState.contains("ready", true) || shizukuState.contains("granted", true)) Color(0xFF86EFAC) else Color(0xFFFBBF24), fontSize = 13.sp, textAlign = TextAlign.Center)
+                            Text(
+                                text = "Shizuku: $shizukuStatus",
+                                color = if (shizukuStatus.contains("authorized", true)) Color(0xFF86EFAC) else Color(0xFFFBBF24),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
                         }
+
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Button(
                                 onClick = {
                                     if (listening) stopListening()
-                                    else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-                                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        beginListening()
+                                    } else {
+                                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
                                 },
-                                modifier = Modifier.fillMaxWidth().height(58.dp),
-                                shape = RoundedCornerShape(18.dp)
-                            ) { Text(if (listening) "STOP LISTENING" else "TAP TO SPEAK", fontWeight = FontWeight.Bold) }
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(if (listening) "STOP LISTENING" else "TAP TO SPEAK", fontWeight = FontWeight.Bold)
+                            }
+
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(onClick = { requestShizukuPermission() }, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { requestShizukuAccess() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text("CONNECT SHIZUKU")
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Say: ‘restart my phone’ or ‘open WhatsApp’", color = Color(0xFF71809D), fontSize = 11.sp, textAlign = TextAlign.Center)
-                            Text("Manual voice mode • Wake phrase not included yet", color = Color(0xFF71809D), fontSize = 10.sp)
+
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Try: “open WhatsApp” or “restart my phone”",
+                                color = Color(0xFF8190AA),
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Voice is started manually in this version.",
+                                color = Color(0xFF687995),
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
@@ -171,9 +261,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun refreshShizukuState() {
+    private fun updateShizukuStatus() {
         runOnUiThread {
-            shizukuState = when {
+            shizukuStatus = when {
                 !Shizuku.pingBinder() -> "Not running — start Shizuku"
                 Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "Connected and authorized"
                 else -> "Connected — permission needed"
@@ -181,139 +271,240 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun requestShizukuPermission() {
+    private fun requestShizukuAccess() {
         if (!Shizuku.pingBinder()) {
-            shizukuState = "Shizuku is not running. Start it first."
-            speak("Shizuku is not running. Please start Shizuku first.")
+            shizukuStatus = "Shizuku is not running"
+            speak("Start Shizuku first, then connect again.")
             return
         }
+
         if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-            shizukuState = "Connected and authorized"
+            shizukuStatus = "Connected and authorized"
             speak("Shizuku is already authorized.")
         } else {
-            Shizuku.requestPermission(SHIZUKU_REQUEST)
+            Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST)
         }
     }
 
-    private fun startListening() {
+    private fun beginListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status = "Speech recognition unavailable"
             speak("Speech recognition is not available on this phone.")
             return
         }
+
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
-                sr.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { listening = true; status = "Listening…" }
-                    override fun onBeginningOfSpeech() { status = "I can hear you" }
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        listening = true
+                        status = "Listening…"
+                    }
+
+                    override fun onBeginningOfSpeech() {
+                        status = "I can hear you"
+                    }
+
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() { listening = false; status = "Processing…" }
-                    override fun onError(error: Int) { listening = false; status = speechError(error) }
+
+                    override fun onEndOfSpeech() {
+                        listening = false
+                        status = "Processing…"
+                    }
+
+                    override fun onError(error: Int) {
+                        listening = false
+                        status = speechErrorMessage(error)
+                    }
+
                     override fun onResults(results: Bundle?) {
                         listening = false
-                        val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (words.isNullOrBlank()) { status = "No speech recognised"; speak("I did not catch that. Please try again.") }
-                        else { transcript = words; status = "Command received"; handleCommand(words) }
+                        val spokenText = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+
+                        if (spokenText.isNullOrBlank()) {
+                            status = "No speech detected"
+                            speak("I did not catch that. Please try again.")
+                        } else {
+                            message = spokenText
+                            status = "Command received"
+                            handleVoiceCommand(spokenText)
+                        }
                     }
+
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 })
             }
+
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Hey CCA")
             }
+
             status = "Starting microphone…"
-            recognizer?.startListening(intent)
-        } catch (e: Exception) { listening = false; status = "Speech recognition failed"; transcript = e.localizedMessage ?: "Try again." }
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            listening = false
+            status = "Could not start speech recognition"
+            message = e.localizedMessage ?: "Please try again."
+        }
     }
 
-    private fun handleCommand(raw: String) {
-        val command = raw.lowercase(Locale.ROOT).trim()
+    private fun handleVoiceCommand(spokenText: String) {
+        val command = spokenText.lowercase(Locale.ROOT).trim()
+
         when {
-            listOf("restart my phone", "reboot my phone", "restart phone", "reboot phone", "restart the phone").any { command.contains(it) } -> rebootPhone()
-            command.startsWith("open ") -> openApp(command.removePrefix("open ").trim())
-            else -> { status = "Command not configured yet"; speak("I heard you say $raw. That command is not configured yet.") }
+            command.contains("restart my phone") ||
+                command.contains("reboot my phone") ||
+                command == "restart phone" ||
+                command == "reboot phone" ||
+                command == "restart the phone" -> restartPhone()
+
+            command.startsWith("open ") -> openApplication(command.removePrefix("open ").trim())
+
+            else -> {
+                status = "Command not configured"
+                speak("I heard $spokenText, but that command is not configured yet.")
+            }
         }
     }
 
-    private fun rebootPhone() {
-        if (rebootPending) {
-            status = "Restart request already in progress"
+    private fun restartPhone() {
+        if (rebootBinding) {
+            status = "Restart request is already running"
             return
         }
+
         if (!Shizuku.pingBinder()) {
-            status = "Cannot restart: Shizuku is unavailable"
-            speak("I cannot restart the phone because Shizuku is not running. Start Shizuku and try again.")
+            status = "Shizuku is not running"
+            speak("I cannot restart the phone. Start Shizuku first.")
             return
         }
+
         if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             status = "Shizuku authorization required"
-            speak("Please connect and authorize Hey CCA with Shizuku first.")
-            requestShizukuPermission()
+            speak("Please authorize Hey CCA in Shizuku first.")
+            requestShizukuAccess()
             return
         }
 
-        rebootPending = true
-        status = "Connecting to privileged reboot service…"
+        rebootBinding = true
+        status = "Requesting restart…"
         try {
-            Shizuku.bindUserService(rebootServiceArgs, rebootServiceConnection)
-        } catch (error: Exception) {
-            rebootPending = false
-            status = "Could not start reboot service: ${error.message ?: "Shizuku error"}"
-            speak("I could not start the privileged reboot service.")
+            Shizuku.bindUserService(userServiceArgs, rebootConnection)
+        } catch (e: Exception) {
+            rebootBinding = false
+            status = "Could not connect to Shizuku service"
+            speak("The restart service could not be started.")
         }
     }
 
-    private fun openApp(name: String) {
+    private fun openApplication(appName: String) {
+        if (appName == "settings") {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            status = "Opening Settings"
+            speak("Opening Settings.")
+            return
+        }
+
+        if (appName == "camera") {
+            try {
+                startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+                status = "Opening Camera"
+                speak("Opening Camera.")
+            } catch (e: Exception) {
+                status = "Camera app unavailable"
+                speak("I could not open the camera.")
+            }
+            return
+        }
+
         val packages = mapOf(
-            "whatsapp" to "com.whatsapp", "facebook" to "com.facebook.katana",
-            "youtube" to "com.google.android.youtube", "instagram" to "com.instagram.android",
-            "gmail" to "com.google.android.gm", "chrome" to "com.android.chrome",
-            "settings" to "com.android.settings", "camera" to "com.android.camera"
+            "whatsapp" to "com.whatsapp",
+            "facebook" to "com.facebook.katana",
+            "youtube" to "com.google.android.youtube",
+            "instagram" to "com.instagram.android",
+            "gmail" to "com.google.android.gm",
+            "chrome" to "com.android.chrome"
         )
-        val pkg = packages[name]
-        if (pkg == null) { status = "App shortcut not configured"; speak("I do not have an app shortcut for $name yet."); return }
-        val launch = packageManager.getLaunchIntentForPackage(pkg)
-        if (launch == null) { status = "$name is not installed"; speak("$name is not installed."); return }
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(launch)
-        status = "Opening $name"
-        speak("Opening $name.")
+
+        val packageNameToOpen = packages[appName]
+        if (packageNameToOpen == null) {
+            status = "App shortcut not configured"
+            speak("I do not have a shortcut for $appName.")
+            return
+        }
+
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageNameToOpen)
+        if (launchIntent == null) {
+            status = "$appName is not installed"
+            speak("$appName is not installed.")
+            return
+        }
+
+        startActivity(launchIntent)
+        status = "Opening $appName"
+        speak("Opening $appName.")
     }
 
-    private fun stopListening() { recognizer?.stopListening(); listening = false; status = "Stopped listening" }
-    private fun speak(message: String) { if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "heycca-response") }
+    private fun stopListening() {
+        speechRecognizer?.stopListening()
+        listening = false
+        status = "Stopped listening"
+    }
+
+    private fun speak(text: String) {
+        if (ttsReady) {
+            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hey-cca-response")
+        }
+    }
+
     override fun onInit(result: Int) {
         ttsReady = result == TextToSpeech.SUCCESS
         if (ttsReady) {
-            val r = tts?.setLanguage(Locale.US)
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) { ttsReady = false; status = "English TTS voice unavailable" }
+            val languageResult = textToSpeech?.setLanguage(Locale.getDefault())
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                ttsReady = false
+                status = "Text-to-speech voice unavailable"
+            }
         }
     }
-    private fun speechError(error: Int) = when (error) {
-        SpeechRecognizer.ERROR_AUDIO -> "Audio recording error"
+
+    private fun speechErrorMessage(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error"
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission denied"
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech network error"
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I did not hear a command"
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service busy"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy"
         else -> "Speech recognition error ($error)"
     }
 
     override fun onDestroy() {
-        Shizuku.removeBinderReceivedListener(binderListener)
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
         Shizuku.removeBinderDeadListener(binderDeadListener)
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
+        Shizuku.removeRequestPermissionResultListener(permissionResultListener)
+
         try {
-            Shizuku.unbindUserService(rebootServiceArgs, rebootServiceConnection, true)
-        } catch (_: Exception) { }
-        recognizer?.destroy(); tts?.stop(); tts?.shutdown(); worker.shutdownNow()
+            Shizuku.unbindUserService(userServiceArgs, rebootConnection, true)
+        } catch (_: Exception) {
+            // The service may not have been bound.
+        }
+
+        speechRecognizer?.destroy()
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
         super.onDestroy()
     }
 
-    companion object { private const val SHIZUKU_REQUEST = 7301 }
+    companion object {
+        private const val SHIZUKU_PERMISSION_REQUEST = 7301
+    }
 }
