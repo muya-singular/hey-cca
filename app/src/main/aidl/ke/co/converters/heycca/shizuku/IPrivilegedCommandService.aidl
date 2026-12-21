@@ -1,6 +1,6 @@
 package ke.co.converters.heycca.shizuku;
 
 interface IPrivilegedCommandService {
-    String reboot();
+    String reboot() = 1;
     void destroy() = 16777114;
 }
