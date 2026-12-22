@@ -148,3 +148,26 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/screenshots
           git diff --cached --quiet || { git commit -m "Refresh screenshots"; git push; }
+
+  test-release:
+    name: Publish the APK as a test download
+    # Add the publish-apk label to a pull request to run this. Runs only after every check passes.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'publish-apk')
+    needs: [ build, emulator ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HeyP-debug-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-debug.apk HeyP.apk
+          gh release create "test-${{ github.run_number }}" HeyP.apk -R "$GITHUB_REPOSITORY" --prerelease \
+            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.0.0 test build ${{ github.run_number }}" \
+            --notes "Debug build for testing. Uninstall Hey CCA before installing."
