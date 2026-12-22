@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -137,10 +138,12 @@ fun HomeScreen(
         }
 
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val focus = LocalFocusManager.current
             var typed by rememberSaveable { mutableStateOf("") }
             fun send() {
                 onText(typed)
                 typed = ""
+                focus.clearFocus()
             }
             OutlinedTextField(
                 typed, { typed = it }, Modifier.fillMaxWidth(), singleLine = true,
