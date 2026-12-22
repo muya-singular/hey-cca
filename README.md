@@ -2,6 +2,10 @@
 
 **Your personal AI phone assistant.** A native Android app (Kotlin, Jetpack Compose) that opens apps, makes calls, controls the phone and restarts it by voice, without root.
 
+| Home, ready | Shizuku stopped | Settings |
+|---|---|---|
+| <img src="docs/screenshots/ready.png" width="230" alt="Home screen with phone restart ready"> | <img src="docs/screenshots/shizuku-stopped.png" width="230" alt="Hey P explaining that Shizuku is not running"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen"> |
+
 Built for the Xiaomi Redmi Note 13 Pro 4G on Android 16 / HyperOS 3. Works on arm64 phones with Android 10 or later. Package name: `ke.co.converters.heycca`.
 
 ## Install on the Redmi

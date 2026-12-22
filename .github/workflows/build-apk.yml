@@ -118,3 +118,30 @@ jobs:
           path: |
             emulator-results
             app/build/reports/androidTests
+
+  screenshots:
+    name: Refresh README screenshots
+    # Add the update-screenshots label to a pull request to run this.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'update-screenshots')
+    needs: emulator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-results
+          path: /tmp/results
+      - run: |
+          mkdir -p docs/screenshots
+          find /tmp/results -path '*emulator-results*' -name '*.png' -exec cp {} docs/screenshots/ \;
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git diff --cached --quiet || { git commit -m "Refresh screenshots"; git push; }
