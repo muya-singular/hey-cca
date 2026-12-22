@@ -57,6 +57,10 @@ object IntentParser {
 
     fun parse(raw: String): AssistantCommand? {
         val greeted = raw.trim().isNotEmpty()
+        // "No, thank you" would otherwise lose its polite ending and become a bare "no".
+        if (raw.lowercase(Locale.ROOT).replace(punctuation, " ").replace(spaces, " ").trim() in setOf("no thanks", "no thank you")) {
+            return AssistantCommand.Cancel
+        }
         val text = normalize(raw)
         if (text.isEmpty()) return if (greeted) AssistantCommand.Greeting else null
 
@@ -67,7 +71,11 @@ object IntentParser {
             "who are you", "whats your name", "what is your name", "introduce yourself" ->
                 return AssistantCommand.Greeting
             "help", "what can you do", "what can i say" -> return AssistantCommand.Help
-            "cancel", "stop", "never mind", "nevermind", "stop listening", "be quiet" ->
+            "cancel", "stop", "never mind", "nevermind", "stop listening", "be quiet",
+            "bye", "goodbye", "bye bye", "good bye", "good night", "see you later", "talk to you later",
+            "thats all", "that is all", "thats it", "im done", "i am done", "we are done", "were done",
+            "stop chatting", "stop talking", "end conversation", "end the conversation",
+            "thanks", "thank you", "thank you peter", "thanks peter", "bye peter", "goodbye peter" ->
                 return AssistantCommand.Cancel
         }
 

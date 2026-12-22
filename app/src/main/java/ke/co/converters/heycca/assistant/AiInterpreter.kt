@@ -55,15 +55,17 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
         private val INTENTS = listOf(
             "RESTART_DEVICE", "OPEN_APPLICATION", "OPEN_SETTINGS", "CALL", "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE",
             "VOLUME_SET", "FLASHLIGHT_ON", "FLASHLIGHT_OFF", "BATTERY", "NETWORK", "TIME", "DATE",
-            "WHATSAPP_MESSAGE", "READ_WHATSAPP", "READ_EMAIL", "REPLY",
+            "WHATSAPP_MESSAGE", "READ_WHATSAPP", "READ_EMAIL", "END_CONVERSATION", "REPLY",
         )
 
         private const val INSTRUCTIONS =
             "You are P, a personal phone assistant inside the Android app Hey P. Choose exactly one intent for " +
                 "the user's spoken request. Use REPLY for questions, conversation, or anything the other intents " +
                 "cannot do, and never claim an action you cannot perform. Use RESTART_DEVICE only for a direct " +
-                "request to restart the phone now. target: the app name, contact name or phone number. " +
-                "text: the message body for WHATSAPP_MESSAGE, or your spoken answer for REPLY, in one to three " +
+                "request to restart the phone now. Use END_CONVERSATION when the user clearly wants to stop talking. " +
+                "This is a spoken, ongoing conversation: use the earlier messages, answer naturally, and ask a short " +
+                "follow-up question only when it helps. target: the app name, contact name or phone number. " +
+                "text: the message body for WHATSAPP_MESSAGE, or your spoken answer for REPLY, in one to four " +
                 "short plain sentences without markdown. value: 0 to 100 for VOLUME_SET, otherwise 0. " +
                 "Leave unused text fields empty."
 
@@ -125,6 +127,7 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
                 "WHATSAPP_MESSAGE" -> if (target.isEmpty() || text.isEmpty()) null else AssistantCommand.ComposeWhatsApp(target, text)
                 "READ_WHATSAPP" -> AssistantCommand.ReadWhatsApp
                 "READ_EMAIL" -> AssistantCommand.ReadEmail
+                "END_CONVERSATION" -> AssistantCommand.Cancel
                 "REPLY" -> text.ifEmpty { null }?.let { AssistantCommand.Reply(it) }
                 else -> null
             }

@@ -2,6 +2,7 @@ package ke.co.converters.heycca.assistant
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.SystemClock
 import ke.co.converters.heycca.data.history.HistoryEntry
 import ke.co.converters.heycca.data.history.HistoryRepository
 import ke.co.converters.heycca.data.settings.AssistantSettings
@@ -45,6 +46,7 @@ class AssistantEngine(
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
     private var turn: Job? = null
     private val recent = ArrayDeque<Exchange>()
+    private var lastExchange = 0L
 
     /** P answers first, so the user knows it heard its name without looking at the phone. */
     fun onWakeWord() = startTurn {
@@ -98,26 +100,42 @@ class AssistantEngine(
         }
     }
 
+    /** Listens and answers, again and again, until the user is finished. */
     private suspend fun listenAndHandle() {
-        val current = settings.flow.first()
-        _state.update { AssistantUiState(Phase.LISTENING, response = "") }
-        val result = speech.listen(
-            language = current.language,
-            onReady = ::readyTone,
-            onPartial = { partial -> _state.update { it.copy(command = partial) } },
-            onLevel = { level -> _state.update { it.copy(level = level) } },
-        )
-        when (result) {
-            is SpeechResult.Heard -> handle(result.alternatives)
-            SpeechResult.Nothing -> _state.value = AssistantUiState(response = "I didn't hear a command.")
-            is SpeechResult.Failed -> {
-                val phase = if (speech.isAvailable()) Phase.ERROR else Phase.UNAVAILABLE
-                say(result.message, current, succeeded = false, failedPhase = phase)
+        var silences = 0
+        while (true) {
+            val current = settings.flow.first()
+            _state.update { AssistantUiState(Phase.LISTENING, response = if (silences > 0) it.response else "") }
+            val result = speech.listen(
+                language = current.language,
+                onReady = ::readyTone,
+                onPartial = { partial -> _state.update { it.copy(command = partial) } },
+                onLevel = { level -> _state.update { it.copy(level = level) } },
+            )
+            when (result) {
+                is SpeechResult.Heard -> {
+                    silences = 0
+                    val finished = handle(result.alternatives)
+                    if (finished || !current.keepTalking) return
+                }
+                SpeechResult.Nothing -> {
+                    // One quiet moment is thinking time. Two means the conversation is over.
+                    if (++silences >= 2 || !current.keepTalking) {
+                        _state.value = AssistantUiState(response = "Say “${current.wakePhrase.label}” when you need me.")
+                        return
+                    }
+                }
+                is SpeechResult.Failed -> {
+                    val phase = if (speech.isAvailable()) Phase.ERROR else Phase.UNAVAILABLE
+                    say(result.message, current, succeeded = false, failedPhase = phase)
+                    return
+                }
             }
         }
     }
 
-    private suspend fun handle(alternatives: List<String>) {
+    /** Returns true when the conversation should end after this command. */
+    private suspend fun handle(alternatives: List<String>): Boolean {
         val current = settings.flow.first()
         val local = IntentParser.parseAlternatives(alternatives)
         val heard = local?.first ?: alternatives.first()
@@ -128,17 +146,14 @@ class AssistantEngine(
             is AiResult.Failed -> {
                 record(heard, answer.message, succeeded = false, current)
                 say(answer.message, current, succeeded = false)
-                return
+                return true
             }
         }
 
         _state.update { it.copy(phase = Phase.EXECUTING) }
         val result = router.run(command)
         record(heard, result.message, result.succeeded, current)
-        if (command is AssistantCommand.Reply || command == AssistantCommand.Greeting) {
-            recent.addLast(Exchange(heard, result.message))
-            if (recent.size > 4) recent.removeFirst()
-        }
+        remember(Exchange(heard, result.message))
         say(result.message, current, result.succeeded)
 
         if (command == AssistantCommand.RestartDevice && result.succeeded) {
@@ -146,11 +161,20 @@ class AssistantEngine(
             delay(20_000)
             say("The phone accepted the restart command but hasn't restarted.", current, succeeded = false)
         }
+        return command.endsConversation
+    }
+
+    /** Kept in memory only, so follow-up questions make sense. Forgotten after ten quiet minutes. */
+    private fun remember(exchange: Exchange) {
+        recent.addLast(exchange)
+        if (recent.size > 10) recent.removeFirst()
+        lastExchange = SystemClock.elapsedRealtime()
     }
 
     private suspend fun askAi(heard: String, current: AssistantSettings): AiResult {
         val key = settings.openAiKey()
             ?: return AiResult.Failed("I don't know how to do that yet. Add an OpenAI key in Settings for open questions.")
+        if (SystemClock.elapsedRealtime() - lastExchange > 10 * 60_000L) recent.clear()
         return ai.interpret(heard, recent.toList(), key, current.openAiModel)
     }
 

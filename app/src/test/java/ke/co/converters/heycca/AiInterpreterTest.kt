@@ -31,6 +31,7 @@ class AiInterpreterTest {
 
     @Test fun mapsIntentsToAllowlistedCommands() {
         assertEquals(AssistantCommand.OpenApplication("Spotify"), command(answer("OPEN_APPLICATION", "Spotify")))
+        assertEquals(AssistantCommand.Cancel, command(answer("END_CONVERSATION")))
         assertEquals(AssistantCommand.Reply("Nairobi."), command(answer("REPLY", text = "Nairobi.")))
     }
 

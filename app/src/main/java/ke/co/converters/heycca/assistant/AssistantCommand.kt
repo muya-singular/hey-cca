@@ -5,6 +5,9 @@ package ke.co.converters.heycca.assistant
  * produce one of these; nothing in the app accepts a free-form shell command.
  */
 sealed interface AssistantCommand {
+    /** P stops listening after these: the user said goodbye, or the microphone is needed elsewhere. */
+    val endsConversation: Boolean get() = this is Cancel || this is RestartDevice || this is Call
+
     data object RestartDevice : AssistantCommand
     data class OpenApplication(val name: String) : AssistantCommand
     data class OpenSettings(val section: SettingsSection) : AssistantCommand

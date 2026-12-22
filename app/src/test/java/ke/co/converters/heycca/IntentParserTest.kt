@@ -79,7 +79,15 @@ class IntentParserTest {
 
     @Test fun conversation() {
         check(Greeting, "Hey P", "Hello Peter", "hello", "who are you")
-        check(Cancel, "never mind")
+        check(
+            Cancel, "never mind", "That's all.", "Goodbye", "thank you", "No, thank you.", "bye Peter", "stop", "I'm done",
+        )
+        check(null, "no", "yes", "tell me more about that", "why is that", "stop the car is a film")
         check(null, "", "tell me a joke", "who won the match yesterday")
+    }
+
+    @Test fun onlyFinishingCommandsEndTheConversation() {
+        listOf(Cancel, RestartDevice, Call("dad")).forEach { assertTrue(it.endsConversation) }
+        listOf(Reply("hi"), CurrentTime, Greeting, OpenApplication("whatsapp")).forEach { assertFalse(it.endsConversation) }
     }
 }

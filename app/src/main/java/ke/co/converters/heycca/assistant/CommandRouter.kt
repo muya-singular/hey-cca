@@ -40,7 +40,7 @@ class CommandRouter(
         Help -> ActionResult(
             true, "You can say: restart my phone, open WhatsApp, call Dad, turn on the flashlight, or what's my battery level."
         )
-        Cancel -> ActionResult(true, "Okay.")
+        Cancel -> ActionResult(true, "Okay. Talk to you later.")
         is Reply -> ActionResult(true, command.text)
     }
 

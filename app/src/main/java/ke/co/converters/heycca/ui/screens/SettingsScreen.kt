@@ -137,6 +137,9 @@ fun SettingsScreen(
                     level.name.lowercase().replaceFirstChar(Char::uppercase), notes.getValue(level), level == settings.wakeSensitivity,
                 ) { actions.updateWake { it.copy(wakeSensitivity = level) } }
             }
+            Toggle("Keep the conversation going", "P listens again after each answer until you say “that’s all” or go quiet", settings.keepTalking) { on ->
+                actions.update { it.copy(keepTalking = on) }
+            }
             Note("Say the phrase. P answers “Yes?” and beeps, then give your command.")
         }
 
@@ -161,7 +164,7 @@ fun SettingsScreen(
         Section("OpenAI") {
             Note(
                 "Used only for questions and commands P can't handle on the phone. The text of what you said, and up to " +
-                    "four recent questions and answers, goes to OpenAI. Audio, contacts and messages are never sent."
+                    "ten recent questions and answers, goes to OpenAI. Audio, contacts and messages are never sent."
             )
             var key by remember { mutableStateOf("") }
             OutlinedTextField(
