@@ -70,6 +70,7 @@ fun WakeStatus.label() = when (this) {
     WakeStatus.Starting -> "Starting…"
     WakeStatus.Listening -> "Listening on this phone only"
     WakeStatus.Paused -> "Paused while you talk to P"
+    is WakeStatus.Retrying -> "Microphone busy, trying again"
     is WakeStatus.Failed -> "Stopped: $reason"
 }
 
@@ -77,6 +78,8 @@ fun WakeStatus.label() = when (this) {
 fun HomeScreen(
     state: AssistantUiState,
     shizuku: ShizukuState,
+    isOwner: Boolean,
+    isAssistant: Boolean,
     wake: WakeStatus,
     wakePhrase: String,
     battery: Int,
@@ -85,6 +88,7 @@ fun HomeScreen(
     onText: (String) -> Unit,
     onShizuku: () -> Unit,
     onWakeToggle: (Boolean) -> Unit,
+    onAssistantSetup: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -155,9 +159,9 @@ fun HomeScreen(
                     Modifier.fillMaxWidth().clickable(onClick = onShizuku).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Dot(if (shizuku == ShizukuState.READY) Good else Warning)
+                    Dot(if (isOwner || shizuku == ShizukuState.READY) Good else Warning)
                     Text("Phone restart", Modifier.padding(start = 12.dp).weight(1f))
-                    Text(shizuku.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                    Text(if (isOwner) "Ready without Shizuku" else shizuku.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,6 +171,13 @@ fun HomeScreen(
                         Text(wake.label(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(wake !is WakeStatus.Off && wake !is WakeStatus.Failed, onWakeToggle)
+                }
+                if (!isAssistant) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable(onClick = onAssistantSetup).padding(16.dp)) {
+                        Text("Listen again after a restart", Modifier.weight(1f))
+                        Text("Set up", color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
             Text(

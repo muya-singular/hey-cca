@@ -113,35 +113,72 @@ shell(f"am start -W -n {APP}/.MainActivity")
 find("Listening on this phone only", 20)
 print("PASS: background listening keeps running on Android 16")
 
-before = boot_id()
-print("Boot id before:", before)
-log = open(OUT / "restart.log", "w+")
-subprocess.Popen(["adb", "logcat", "-s", "HeyP"], stdout=log)
-time.sleep(2)
-say("restart my phone")
-deadline = time.time() + 240
-while time.time() < deadline:
-    now = boot_id()
-    if len(now) == 36 and now != before:
-        print("Boot id after: ", now)
-        log.seek(0)
-        lines = log.read()
-        print(lines)
-        if "Direct restart failed" in lines or "Asking Shizuku to run" not in lines:
-            raise SystemExit("FAIL: the restart did not use the direct method")
-        print("PASS: Hey P restarted the device through Shizuku's direct method")
-        adb("wait-for-device")
-        while time.time() < deadline + 120:
-            if "Turn P back on" in shell("dumpsys notification --noredact", check=False):
-                print("PASS: after the restart, Hey P offers to resume listening")
-                break
-            time.sleep(5)
-        else:
-            print(adb("logcat", "-d", "-t", "300", check=False))
-            raise SystemExit("FAIL: no reminder after the restart")
-        break
+
+
+def restart_by_command(expected_log):
+    before = boot_id()
+    print("Boot id before:", before)
+    log = open(OUT / "restart.log", "w+")
+    follower = subprocess.Popen(["adb", "logcat", "-T", "1", "-s", "HeyP"], stdout=log)
     time.sleep(2)
-else:
+    say("restart my phone")
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        now = boot_id()
+        if len(now) == 36 and now != before:
+            print("Boot id after: ", now)
+            follower.kill()
+            log.seek(0)
+            lines = log.read()
+            print(lines)
+            if expected_log not in lines or "restart failed" in lines:
+                raise SystemExit(f"FAIL: the restart did not use the expected method: {expected_log}")
+            while shell("getprop sys.boot_completed", check=False) != "1":
+                time.sleep(3)
+            return
+        time.sleep(2)
     screenshot("failure")
     print(adb("logcat", "-d", "-t", "300", check=False))
     raise SystemExit("FAIL: the device did not restart")
+
+
+def wait_until(check, seconds, failure):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check():
+            return
+        time.sleep(4)
+    print(adb("logcat", "-d", "-s", "HeyP", "AndroidRuntime", "ActivityManager:W", "VoiceInteractionManager", check=False)[-6000:])
+    raise SystemExit("FAIL: " + failure)
+
+
+def listening():
+    return "isForeground=true" in shell(f"dumpsys activity services {APP}/.voice.WakeWordService", check=False)
+
+
+restart_by_command("Asking Shizuku to run")
+print("PASS: Hey P restarted the device through Shizuku's direct method")
+wait_until(lambda: "Turn P back on" in shell("dumpsys notification --noredact", check=False), 120, "no reminder after the restart")
+print("PASS: without the assistant role, Hey P offers to resume listening")
+
+# Default assistant and device owner. The emulator has no accounts, like the phone after setup.
+shell(f"cmd role add-role-holder --user 0 android.app.role.ASSISTANT {APP}")
+print(shell("dpm set-device-owner ke.co.converters.heycca/.device.OwnerReceiver"))
+shell(f"am start -W -n {APP}/.MainActivity")
+find("Ready without Shizuku", 40)
+find("Listening on this phone only", 40)
+screenshot("ready")
+
+restart_by_command("Restarting as device owner")
+print("PASS: as device owner, Hey P restarted the device with Shizuku stopped")
+wait_until(listening, 120, "Hey P did not listen by itself after the restart")
+print(adb("logcat", "-d", "-s", "HeyP"))
+wait_until(lambda: "Listening for the wake phrase" in adb("logcat", "-d", "-s", "HeyP"), 60, "the microphone did not open after the restart")
+print("PASS: as default assistant, Hey P listens by itself after a restart, without being opened")
+
+shell(f"am kill {APP}", check=False)
+shell("input keyevent SLEEP")
+time.sleep(20)
+if not listening():
+    raise SystemExit("FAIL: listening stopped with the screen off")
+print("PASS: still listening with the screen off and the phone locked")

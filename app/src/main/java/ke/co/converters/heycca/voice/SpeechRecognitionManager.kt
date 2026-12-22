@@ -1,9 +1,12 @@
 package ke.co.converters.heycca.voice
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import kotlinx.coroutines.delay
@@ -21,7 +24,26 @@ sealed interface SpeechResult {
 class SpeechRecognitionManager(private val context: Context) {
     private var active: SpeechRecognizer? = null
 
-    fun isAvailable() = SpeechRecognizer.isRecognitionAvailable(context)
+    fun isAvailable() = recognizer() != null
+
+    /**
+     * The phone's speech service. Never this app's placeholder, which Android may select when
+     * Hey P is the default assistant.
+     */
+    private fun recognizer(): ComponentName? {
+        val installed = context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+            .filter { it.packageName != context.packageName }
+        val chosen = try {
+            Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
+                ?.let(ComponentName::unflattenFromString)
+        } catch (_: SecurityException) {
+            null
+        }
+        return installed.firstOrNull { it == chosen }
+            ?: installed.firstOrNull { it.packageName == "com.google.android.googlequicksearchbox" }
+            ?: installed.firstOrNull()
+    }
 
     suspend fun listen(
         language: String,
@@ -56,7 +78,7 @@ class SpeechRecognitionManager(private val context: Context) {
         onPartial: (String) -> Unit,
         onLevel: (Float) -> Unit,
     ): Session = suspendCancellableCoroutine { continuation ->
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context, recognizer())
         active = recognizer
         fun close() {
             if (active === recognizer) active = null

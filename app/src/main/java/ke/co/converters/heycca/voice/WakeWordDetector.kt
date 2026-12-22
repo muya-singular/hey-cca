@@ -12,7 +12,8 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
  * [trailingBlanks] makes the short "Hey P" end after the P, which filters out most "Hey Peter".
  */
 enum class WakePhrase(val label: String, val keywordsFile: String, val trailingBlanks: Int, val note: String) {
-    HEY_PETER("Hey Peter", "wakeword/hey_peter.txt", 1, "Recommended"),
+    HI_PETER("Hi Peter", "wakeword/hi_peter.txt", 1, "Recommended"),
+    HEY_PETER("Hey Peter", "wakeword/hey_peter.txt", 1, "Heard well, with more accidental activations"),
     HELLO_PETER("Hello Peter", "wakeword/hello_peter.txt", 1, "Fewest accidental activations"),
     HEY_PETER_MUYA("Hey Peter Muya", "wakeword/hey_peter_muya.txt", 1, "Best if people often call you Peter"),
     HEY_P("Hey P", "wakeword/hey_p.txt", 4, "Short, so it is often missed"),

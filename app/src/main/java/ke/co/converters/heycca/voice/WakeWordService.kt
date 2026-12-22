@@ -11,10 +11,12 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import ke.co.converters.heycca.BootReceiver
 import ke.co.converters.heycca.HeyPApplication
 import ke.co.converters.heycca.MainActivity
 import ke.co.converters.heycca.Notifications
@@ -26,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -71,7 +74,7 @@ class WakeWordService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HeyP:WakeWord").apply { acquire() }
         try {
             val settings = graph.settings.flow.first()
-            withContext(Dispatchers.Default) {
+            keepListening {
                 WakeWordDetector(assets, settings.wakePhrase, settings.wakeSensitivity).use { detector ->
                     while (isActive) {
                         graph.wakeWord.paused.first { !it }
@@ -88,6 +91,24 @@ class WakeWordService : Service() {
             // UnsatisfiedLinkError and model errors are not Exceptions.
             Log.e("HeyP", "Wake-word listener stopped", e)
             fail(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Keeps trying after a problem such as another app holding the microphone. */
+    private suspend fun keepListening(session: suspend CoroutineScope.() -> Unit) {
+        var wait = 2_000L
+        while (true) {
+            val started = SystemClock.elapsedRealtime()
+            try {
+                withContext(Dispatchers.Default, session)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("HeyP", "Listening interrupted, trying again", e)
+                graph.wakeWord.report(WakeStatus.Retrying(e.message ?: "Microphone unavailable"), usingMicrophone = false)
+            }
+            wait = if (SystemClock.elapsedRealtime() - started > 60_000) 2_000L else minOf(wait * 2, 60_000L)
+            delay(wait)
         }
     }
 
@@ -110,7 +131,9 @@ class WakeWordService : Service() {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The microphone is in use" }
             detector.reset()
             graph.wakeWord.report(WakeStatus.Listening, usingMicrophone = true)
+            Log.i("HeyP", "Listening for the wake phrase")
             notifyText(getString(R.string.wake_notification_listening))
+            NotificationManagerCompat.from(this).cancel(BootReceiver.REMINDER_ID)
 
             val buffer = ShortArray(WakeWordDetector.CHUNK_SAMPLES)
             while (currentCoroutineContext().isActive && !graph.wakeWord.paused.value) {

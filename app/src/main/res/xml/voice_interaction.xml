@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="ke.co.converters.heycca.voice.PlaceholderRecognitionService"
+    android:sessionService="ke.co.converters.heycca.voice.AssistantSessionService"
+    android:settingsActivity="ke.co.converters.heycca.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

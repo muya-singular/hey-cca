@@ -20,6 +20,7 @@ MODEL = ROOT / "model"
 RATE = 16000
 # file, how it is said, trailing blanks (keep in step with WakePhrase in WakeWordDetector.kt)
 PHRASES = [
+    ("hi_peter", "Hi Peter", 1),
     ("hello_peter", "Hello Peter", 1),
     ("hey_peter", "Hey Peter", 1),
     ("hey_peter_muya", "Hey Peter Mooya", 1),

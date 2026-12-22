@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ class SettingsActions(
     val saveKey: (String?) -> Unit,
     val connectShizuku: () -> Unit,
     val openShizuku: () -> Unit,
+    val releaseOwner: () -> Unit,
     val openDeveloperOptions: () -> Unit,
     val clearHistory: () -> Unit,
 )
@@ -60,6 +62,7 @@ fun SettingsScreen(
     settings: AssistantSettings,
     voices: List<String>,
     shizuku: ShizukuState,
+    isOwner: Boolean,
     diagnostics: List<Pair<String, String>>,
     access: List<Access>,
     actions: SettingsActions,
@@ -68,6 +71,20 @@ fun SettingsScreen(
     ScreenHeader("Settings", onBack)
     Column(Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Section("Phone restart") {
+            if (isOwner) {
+                var confirming by remember { mutableStateOf(false) }
+                Text("Ready without Shizuku", style = MaterialTheme.typography.bodyLarge)
+                Note("Hey P is this phone's device owner, so restarting needs neither Shizuku nor Wi-Fi.")
+                OutlinedButton({ confirming = true }) { Text("Stop being device owner") }
+                if (confirming) AlertDialog(
+                    onDismissRequest = { confirming = false },
+                    title = { Text("Stop being device owner?") },
+                    text = { Text("Restarting will need Shizuku again. Turning this back on means removing every account from the phone first.") },
+                    confirmButton = { TextButton({ confirming = false; actions.releaseOwner() }) { Text("Stop") } },
+                    dismissButton = { TextButton({ confirming = false }) { Text("Keep") } },
+                )
+                return@Section
+            }
             Text(shizuku.label(), style = MaterialTheme.typography.bodyLarge)
             diagnostics.forEach { (name, value) ->
                 Row(Modifier.fillMaxWidth()) {
@@ -103,7 +120,7 @@ fun SettingsScreen(
                     level.name.lowercase().replaceFirstChar(Char::uppercase), notes.getValue(level), level == settings.wakeSensitivity,
                 ) { actions.updateWake { it.copy(wakeSensitivity = level) } }
             }
-            Note("Say the phrase, wait for the beep, then give your command.")
+            Note("Say the phrase. P answers “Yes?” and beeps, then give your command.")
         }
 
         Section("Voice") {
@@ -162,7 +179,8 @@ fun SettingsScreen(
             }
             Note(
                 "On Xiaomi phones, also open App info for Hey P, turn on Background autostart, set Battery saver to No " +
-                    "restrictions, and under Other permissions allow opening new windows while running in the background."
+                    "restrictions, and under Other permissions allow showing on the lock screen and opening new windows while " +
+                    "running in the background."
             )
         }
 

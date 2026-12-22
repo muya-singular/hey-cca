@@ -1,5 +1,6 @@
 package ke.co.converters.heycca
 
+import ke.co.converters.heycca.device.OwnerReboot
 import ke.co.converters.heycca.shizuku.PrivilegedResult
 import ke.co.converters.heycca.shizuku.RebootController
 import ke.co.converters.heycca.shizuku.RebootOutcome
@@ -13,7 +14,7 @@ class RebootControllerTest {
     @Test fun rebootsOnlyWhenReady() = runBlocking {
         for (state in ShizukuState.entries) {
             var calls = 0
-            val outcome = RebootController({ state }) { calls++; PrivilegedResult.Dispatched }.reboot()
+            val outcome = RebootController({ OwnerReboot.NotOwner }, { state }) { calls++; PrivilegedResult.Dispatched }.reboot()
             if (state == ShizukuState.READY) {
                 assertEquals(RebootOutcome.Dispatched, outcome)
                 assertEquals(1, calls)
@@ -25,7 +26,16 @@ class RebootControllerTest {
     }
 
     @Test fun failureIsReportedWithItsReason() = runBlocking {
-        val outcome = RebootController({ ShizukuState.READY }) { PrivilegedResult.Failed("exit code 1") }.reboot()
+        val outcome = RebootController({ OwnerReboot.NotOwner }, { ShizukuState.READY }) { PrivilegedResult.Failed("exit code 1") }.reboot()
         assertTrue((outcome as RebootOutcome.Unavailable).message.contains("exit code 1"))
+    }
+
+    @Test fun deviceOwnerNeedsNoShizuku() = runBlocking {
+        var calls = 0
+        fun controller(owner: OwnerReboot) =
+            RebootController({ owner }, { ShizukuState.NOT_RUNNING }) { calls++; PrivilegedResult.Dispatched }
+        assertEquals(RebootOutcome.Dispatched, controller(OwnerReboot.Dispatched).reboot())
+        assertEquals(RebootOutcome.Unavailable("call"), controller(OwnerReboot.Refused("call")).reboot())
+        assertEquals(0, calls)
     }
 }

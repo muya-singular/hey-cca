@@ -56,9 +56,15 @@ class AppLauncher(private val context: Context, private val isAppVisible: () -> 
             )
         }
         return try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-            ActionResult(true, if (locked) "$success Unlock your phone to see it." else success)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            if (keyguard.isKeyguardLocked) {
+                context.startActivity(UnlockActivity.intent(context, intent))
+                ActionResult(true, if (keyguard.isDeviceSecure) "Unlock your phone. $success" else success)
+            } else {
+                context.startActivity(intent)
+                ActionResult(true, success)
+            }
         } catch (_: Exception) {
             ActionResult(false, "This phone couldn't open that.")
         }

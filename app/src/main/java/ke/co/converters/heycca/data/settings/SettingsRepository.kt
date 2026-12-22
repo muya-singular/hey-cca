@@ -22,7 +22,7 @@ data class AssistantSettings(
     val speechRate: Float = 1f,
     val voice: String? = null,
     val wakeWordEnabled: Boolean = false,
-    val wakePhrase: WakePhrase = WakePhrase.HEY_PETER,
+    val wakePhrase: WakePhrase = WakePhrase.HI_PETER,
     val wakeSensitivity: WakeSensitivity = WakeSensitivity.BALANCED,
     val openAiModel: String = DEFAULT_MODEL,
     val hasOpenAiKey: Boolean = false,
@@ -86,7 +86,7 @@ class SettingsRepository(private val context: Context) {
         val RATE = floatPreferencesKey("speech_rate")
         val VOICE = stringPreferencesKey("voice")
         val WAKE = booleanPreferencesKey("wake_word")
-        val PHRASE = stringPreferencesKey("wake_phrase")
+        val PHRASE = stringPreferencesKey("wake_phrase_2")
         val SENSITIVITY = stringPreferencesKey("wake_sensitivity")
         val MODEL = stringPreferencesKey("openai_model")
         val API_KEY = stringPreferencesKey("openai_key_encrypted")

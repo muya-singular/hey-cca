@@ -15,6 +15,8 @@ sealed interface WakeStatus {
     data object Starting : WakeStatus
     data object Listening : WakeStatus
     data object Paused : WakeStatus
+    /** Still switched on, for example while another app holds the microphone. */
+    data class Retrying(val reason: String) : WakeStatus
     data class Failed(val reason: String) : WakeStatus
 }
 
@@ -32,10 +34,10 @@ class WakeWordManager(private val context: Context) {
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
     private val microphoneInUse = MutableStateFlow(false)
 
-    /** Must be called while the app is on screen. Returns the problem, or null when starting. */
+    /** Must be called while the app is on screen, or from [AssistantService]. Returns the problem, or null when starting. */
     fun start(): String? {
         if (!PermissionManager.hasMicrophone(context)) return "Allow microphone access first."
-        if (_status.value.let { it is WakeStatus.Listening || it is WakeStatus.Paused || it is WakeStatus.Starting }) return null
+        if (_status.value.let { it is WakeStatus.Listening || it is WakeStatus.Paused || it is WakeStatus.Starting || it is WakeStatus.Retrying }) return null
         return try {
             _status.value = WakeStatus.Starting
             ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))

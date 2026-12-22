@@ -13,6 +13,7 @@ import ke.co.converters.heycca.data.history.HistoryRepository
 import ke.co.converters.heycca.data.settings.SettingsRepository
 import ke.co.converters.heycca.device.AppLauncher
 import ke.co.converters.heycca.device.ContactResolver
+import ke.co.converters.heycca.device.DeviceOwner
 import ke.co.converters.heycca.device.DeviceStatusManager
 import ke.co.converters.heycca.device.PhoneController
 import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
@@ -58,6 +59,7 @@ class AppGraph(app: HeyPApplication) {
     val settings = SettingsRepository(app)
     val history = HistoryRepository(app)
     val shizuku = ShizukuManager(app)
+    val owner = DeviceOwner(app)
     val status = DeviceStatusManager(app)
     val wakeWord = WakeWordManager(app)
     val tts = TextToSpeechManager(app).apply { start() }
@@ -70,7 +72,7 @@ class AppGraph(app: HeyPApplication) {
         tts = tts,
         wakeWord = wakeWord,
         router = CommandRouter(
-            reboot = RebootController(shizuku::refresh, privileged::reboot),
+            reboot = RebootController(owner::reboot, shizuku::refresh, privileged::reboot),
             apps = launcher,
             phone = PhoneController(app, contacts),
             status = status,

@@ -78,7 +78,7 @@ jobs:
     name: Run on Android 16, including a real Shizuku restart
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -180,5 +180,5 @@ jobs:
         run: |
           mv app-debug.apk HeyP.apk
           gh release create "test-${{ github.run_number }}" HeyP.apk -R "$GITHUB_REPOSITORY" --prerelease \
-            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.0.2 test build ${{ github.run_number }}" \
+            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.1.0 test build ${{ github.run_number }}" \
             --notes "Debug build for testing. Uninstall Hey CCA before installing."

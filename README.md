@@ -15,13 +15,14 @@ Built for the Xiaomi Redmi Note 13 Pro 4G on Android 16 / HyperOS 3. Works on ar
 3. Open `app-debug.apk` on the phone and allow installing from that app if asked.
 4. Start Shizuku. In Hey P, tap **Phone restart**, then **Allow all the time**. It should say **Ready**.
 5. Tap the microphone, allow access, and say "open WhatsApp".
-6. Turn on **"Hey Peter"** on the home screen for hands-free use.
+6. Turn on **"Hi Peter"** on the home screen for hands-free use.
+7. Tap **Listen again after a restart** and choose Hey P as the digital assistant app.
 
 For hands-free use on HyperOS, also open **Settings** in Hey P and turn on everything under **Access**. Then, in the phone's App info for Hey P, turn on **Background autostart**, set **Battery saver** to **No restrictions**, and under **Other permissions** allow **opening new windows while running in the background**.
 
 ## Using it
 
-Say the wake phrase, **wait for the beep**, then give the command. Saying both in one breath cuts off the start of the command.
+Say the wake phrase, wait for P to answer **"Yes?"** and beep, then give the command. Saying both in one breath cuts off the start of the command.
 
 | Say | What happens |
 |---|---|
@@ -45,7 +46,8 @@ Scores from synthetic voices at the default sensitivity (40 voices, 120 clips pe
 
 | Phrase | Heard, clean | Heard, noisy | False triggers on lookalikes | On ordinary speech |
 |---|---|---|---|---|
-| **Hey Peter** (default) | 97% | 96% | 35 / 300 | 0 / 150 |
+| **Hi Peter** (default) | 95% | 93% | 18 / 460 | 0 / 150 |
+| Hey Peter | 97% | 96% | 35 / 300 | 0 / 150 |
 | Hello Peter | 98% | 89% | 0 / 300 | 0 / 150 |
 | Hey Peter Muya | 95% | 86% | 0 / 300 | 0 / 150 |
 | Hey P | 62% | 52% | 27 / 300 | 0 / 150 |
@@ -68,8 +70,23 @@ Hey P has one fixed privileged operation, a restart, which Shizuku runs directly
 | It never starts by itself | Turn on Shizuku's start on boot (it may be labelled for rooted devices). When turning on Wireless debugging, tick **Always allow on this network**. In Developer options, turn on **Disable adb authorization timeout**. Allow Background autostart for Shizuku |
 | Hey P says access was denied | In Shizuku, open authorized applications and turn on Hey P |
 | Commands fail with a permission error | On Xiaomi phones, turn on **USB debugging (Security settings)** in Developer options |
-| Background listening is off after a restart | Tap the "Turn P back on" notification. Android 14 and later do not let apps start the microphone at boot |
+| Background listening is off after a restart | Unlock the phone once. Check that Hey P is still the default assistant, or tap the "Turn P back on" notification |
 | Background listening stops by itself | Recheck the battery and autostart settings above |
+
+## Always listening, and restarting without Shizuku
+
+**Listening after a restart.** Android only lets the default digital assistant reopen the microphone by itself. With Hey P chosen under **Settings, Access, Default assistant**, it starts listening after a restart once the phone has been unlocked for the first time. This replaces Google Assistant or Gemini as the assistant gesture.
+
+**While locked.** P listens and can restart the phone. To open an app it wakes the screen and shows Android's unlock prompt; no app can bypass a PIN or fingerprint.
+
+**Restarting without Shizuku.** This makes Hey P the phone's *device owner*. Android refuses it while any account, cloned app, second space or other user exists.
+
+1. Back up the phone, including WhatsApp, and make sure you know every account password.
+2. Remove every account under **Settings, Accounts**, and any dual apps or Second Space.
+3. With Shizuku running, run this once in aShell You: `dpm set-device-owner ke.co.converters.heycca/.device.OwnerReceiver`
+4. Hey P should show **Ready without Shizuku**. Add your accounts back.
+
+The phone may say it is managed, and some banking or work apps may object. To undo it, open **Settings** in Hey P and tap **Stop being device owner**. Do this before uninstalling.
 
 ## Build
 

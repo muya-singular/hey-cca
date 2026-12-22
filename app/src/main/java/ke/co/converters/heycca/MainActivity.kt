@@ -39,6 +39,7 @@ import ke.co.converters.heycca.ui.screens.HomeScreen
 import ke.co.converters.heycca.ui.screens.SettingsActions
 import ke.co.converters.heycca.ui.screens.SettingsScreen
 import ke.co.converters.heycca.ui.theme.HeyPTheme
+import ke.co.converters.heycca.voice.AssistantService
 import ke.co.converters.heycca.voice.WakeStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -100,11 +101,13 @@ class MainActivity : ComponentActivity() {
                 val battery = remember(refreshes, state.phase) { graph.status.batteryPercent() }
                 val network = remember(refreshes, state.phase) { graph.status.networkName() }
                 HomeScreen(
-                    state, shizuku, wake, settings.wakePhrase.label, battery, network,
+                    state, shizuku, remember(refreshes) { graph.owner.isActive },
+                    remember(refreshes) { AssistantService.isDefaultAssistant(this) }, wake, settings.wakePhrase.label, battery, network,
                     onMicrophone = { withPermissions(Manifest.permission.RECORD_AUDIO) { graph.engine.onMicrophoneButton() } },
                     onText = graph.engine::submitText,
                     onShizuku = { if (shizuku == ShizukuState.NEEDS_PERMISSION) graph.shizuku.requestPermission() else screen = Screen.SETTINGS },
                     onWakeToggle = ::setWakeWord,
+                    onAssistantSetup = ::openAssistantSettings,
                     onHistory = { screen = Screen.HISTORY },
                     onSettings = { screen = Screen.SETTINGS },
                 )
@@ -116,7 +119,7 @@ class MainActivity : ComponentActivity() {
             Screen.SETTINGS -> {
                 val voices by graph.tts.voices.collectAsState()
                 SettingsScreen(
-                    settings, voices, shizuku,
+                    settings, voices, shizuku, remember(refreshes) { graph.owner.isActive },
                     diagnostics = remember(refreshes, shizuku) { graph.shizuku.diagnostics() },
                     access = remember(refreshes) { accessList() },
                     actions = SettingsActions(
@@ -125,6 +128,10 @@ class MainActivity : ComponentActivity() {
                         saveKey = ::saveKey,
                         connectShizuku = graph.shizuku::requestPermission,
                         openShizuku = ::openShizuku,
+                        releaseOwner = {
+                            toast(if (graph.owner.release()) "Hey P is no longer the device owner" else "Android refused that change")
+                            refreshes++
+                        },
                         openDeveloperOptions = { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
                         clearHistory = { launch { graph.history.clear() }; toast("History cleared") },
                     ),
@@ -182,6 +189,11 @@ class MainActivity : ComponentActivity() {
         open(launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
     }
 
+    private fun openAssistantSettings() {
+        toast("Choose Digital assistant app, then Hey P")
+        open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+    }
+
     private fun open(intent: Intent) {
         try {
             startActivity(intent)
@@ -194,6 +206,9 @@ class MainActivity : ComponentActivity() {
     private fun accessList(): List<Access> {
         val self = Uri.parse("package:$packageName")
         val list = mutableListOf(
+            Access("Default assistant", "Lets P listen again by itself after a restart", AssistantService.isDefaultAssistant(this)) {
+                openAssistantSettings()
+            },
             Access("Microphone", "To hear commands and the wake phrase", PermissionManager.hasMicrophone(this)) {
                 withPermissions(Manifest.permission.RECORD_AUDIO) {}
             },
@@ -208,7 +223,7 @@ class MainActivity : ComponentActivity() {
             },
         )
         if (Build.VERSION.SDK_INT >= 33) list.add(
-            1, Access("Notifications", "Shows when P is listening", PermissionManager.hasNotifications(this)) {
+            2, Access("Notifications", "Shows when P is listening", PermissionManager.hasNotifications(this)) {
                 withPermissions(Manifest.permission.POST_NOTIFICATIONS) {}
             }
         )

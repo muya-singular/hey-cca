@@ -46,7 +46,11 @@ class AssistantEngine(
     private var turn: Job? = null
     private val recent = ArrayDeque<Exchange>()
 
-    fun onWakeWord() = startTurn { listenAndHandle() }
+    /** P answers first, so the user knows it heard its name without looking at the phone. */
+    fun onWakeWord() = startTurn {
+        say("Yes?", settings.flow.first(), succeeded = true)
+        listenAndHandle()
+    }
 
     /** The microphone button: starts a turn, finishes a recording, or interrupts P. */
     fun onMicrophoneButton() {
