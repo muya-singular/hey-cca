@@ -1,0 +1,174 @@
+package ke.co.converters.heycca.assistant
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import ke.co.converters.heycca.data.history.HistoryEntry
+import ke.co.converters.heycca.data.history.HistoryRepository
+import ke.co.converters.heycca.data.settings.AssistantSettings
+import ke.co.converters.heycca.data.settings.SettingsRepository
+import ke.co.converters.heycca.voice.SpeechRecognitionManager
+import ke.co.converters.heycca.voice.SpeechResult
+import ke.co.converters.heycca.voice.TextToSpeechManager
+import ke.co.converters.heycca.voice.WakeWordManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Phase { IDLE, LISTENING, PROCESSING, EXECUTING, SPEAKING, ERROR, UNAVAILABLE }
+
+data class AssistantUiState(
+    val phase: Phase = Phase.IDLE,
+    val command: String = "",
+    val response: String = GREETING,
+    val level: Float = 0f,
+)
+
+/** One conversation turn at a time, shared by the screen and the wake-word service. Main thread only. */
+class AssistantEngine(
+    private val scope: CoroutineScope,
+    private val speech: SpeechRecognitionManager,
+    private val tts: TextToSpeechManager,
+    private val wakeWord: WakeWordManager,
+    private val router: CommandRouter,
+    private val ai: AiInterpreter,
+    private val settings: SettingsRepository,
+    private val history: HistoryRepository,
+) {
+    private val _state = MutableStateFlow(AssistantUiState())
+    val state: StateFlow<AssistantUiState> = _state.asStateFlow()
+    private var turn: Job? = null
+    private val recent = ArrayDeque<Exchange>()
+
+    fun onWakeWord() = startTurn { listenAndHandle() }
+
+    /** The microphone button: starts a turn, finishes a recording, or interrupts P. */
+    fun onMicrophoneButton() {
+        when (_state.value.phase) {
+            Phase.LISTENING -> speech.finish()
+            Phase.PROCESSING, Phase.EXECUTING -> Unit
+            Phase.SPEAKING -> {
+                tts.stop()
+                turn?.cancel()
+            }
+            else -> startTurn { listenAndHandle() }
+        }
+    }
+
+    fun submitText(text: String) {
+        if (text.isNotBlank()) startTurn { handle(listOf(text.trim())) }
+    }
+
+    fun greetOnce() = scope.launch {
+        if (!settings.flow.first().greeted) {
+            settings.update { it.copy(greeted = true) }
+            startTurn { say(GREETING, settings.flow.first(), succeeded = true) }
+        }
+    }
+
+    private fun startTurn(block: suspend () -> Unit) {
+        if (turn?.isActive == true) return
+        turn = scope.launch {
+            try {
+                wakeWord.pauseAndReleaseMicrophone()
+                block()
+            } catch (e: CancellationException) {
+                _state.update { it.copy(phase = Phase.IDLE, level = 0f) }
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(phase = Phase.ERROR, response = "Something went wrong: ${e.message}", level = 0f) }
+            } finally {
+                wakeWord.resume()
+            }
+        }
+    }
+
+    private suspend fun listenAndHandle() {
+        val current = settings.flow.first()
+        _state.update { AssistantUiState(Phase.LISTENING, response = "") }
+        val result = speech.listen(
+            language = current.language,
+            onReady = ::readyTone,
+            onPartial = { partial -> _state.update { it.copy(command = partial) } },
+            onLevel = { level -> _state.update { it.copy(level = level) } },
+        )
+        when (result) {
+            is SpeechResult.Heard -> handle(result.alternatives)
+            SpeechResult.Nothing -> _state.value = AssistantUiState(response = "I didn't hear a command.")
+            is SpeechResult.Failed -> {
+                val phase = if (speech.isAvailable()) Phase.ERROR else Phase.UNAVAILABLE
+                say(result.message, current, succeeded = false, failedPhase = phase)
+            }
+        }
+    }
+
+    private suspend fun handle(alternatives: List<String>) {
+        val current = settings.flow.first()
+        val local = IntentParser.parseAlternatives(alternatives)
+        val heard = local?.first ?: alternatives.first()
+        _state.value = AssistantUiState(Phase.PROCESSING, heard, "")
+
+        val command = local?.second ?: when (val answer = askAi(heard, current)) {
+            is AiResult.Understood -> answer.command
+            is AiResult.Failed -> {
+                record(heard, answer.message, succeeded = false, current)
+                say(answer.message, current, succeeded = false)
+                return
+            }
+        }
+
+        _state.update { it.copy(phase = Phase.EXECUTING) }
+        val result = router.run(command, current.readMessagesWhileLocked)
+        record(heard, if (command.isPrivate()) "Read aloud" else result.message, result.succeeded, current)
+        if (command is AssistantCommand.Reply || command == AssistantCommand.Greeting) {
+            recent.addLast(Exchange(heard, result.message))
+            if (recent.size > 4) recent.removeFirst()
+        }
+        say(result.message, current, result.succeeded)
+
+        if (command == AssistantCommand.RestartDevice && result.succeeded) {
+            // Still running means the phone accepted the command but did not act on it. Say so.
+            delay(20_000)
+            say("The phone accepted the restart command but hasn't restarted.", current, succeeded = false)
+        }
+    }
+
+    private fun AssistantCommand.isPrivate() = this == AssistantCommand.ReadWhatsApp || this == AssistantCommand.ReadEmail
+
+    private suspend fun askAi(heard: String, current: AssistantSettings): AiResult {
+        val key = settings.openAiKey()
+            ?: return AiResult.Failed("I don't know how to do that yet. Add an OpenAI key in Settings for open questions.")
+        return ai.interpret(heard, recent.toList(), key, current.openAiModel)
+    }
+
+    private suspend fun record(command: String, response: String, succeeded: Boolean, current: AssistantSettings) {
+        if (current.saveHistory) history.add(HistoryEntry(System.currentTimeMillis(), command, response, succeeded))
+    }
+
+    private suspend fun say(
+        text: String, current: AssistantSettings, succeeded: Boolean, failedPhase: Phase = Phase.ERROR,
+    ) {
+        _state.update { it.copy(phase = Phase.SPEAKING, response = text, level = 0f) }
+        tts.speak(text, current.language, current.speechRate, current.voice)
+        _state.update { it.copy(phase = if (succeeded) Phase.IDLE else failedPhase) }
+    }
+
+    /** Tells a user who isn't looking at the screen that it's time to speak. */
+    private fun readyTone() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 60)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 90)
+            scope.launch {
+                delay(250)
+                tone.release()
+            }
+        } catch (_: RuntimeException) {
+        }
+    }
+}

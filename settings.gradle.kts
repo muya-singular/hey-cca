@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HeyCCA"
+rootProject.name = "HeyP"
 include(":app")

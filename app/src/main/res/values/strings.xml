@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hey P</string>
+    <string name="tagline">Your personal AI phone assistant</string>
+    <string name="channel_wake">Background listening</string>
+    <string name="channel_reminder">Reminders</string>
+    <string name="wake_notification_title">Hey P is on</string>
+    <string name="wake_notification_starting">Starting the microphone…</string>
+    <string name="wake_notification_listening">Listening for the wake phrase. Audio stays on this phone.</string>
+    <string name="wake_notification_stop">Turn off</string>
+    <string name="boot_title">Turn P back on</string>
+    <string name="boot_text">Your phone restarted. Tap to resume background listening.</string>
+    <string name="notification_access_label">Hey P message reading</string>
+</resources>

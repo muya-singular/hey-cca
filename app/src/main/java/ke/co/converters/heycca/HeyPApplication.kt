@@ -1,0 +1,101 @@
+package ke.co.converters.heycca
+
+import android.app.Activity
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Bundle
+import ke.co.converters.heycca.assistant.AiInterpreter
+import ke.co.converters.heycca.assistant.AssistantEngine
+import ke.co.converters.heycca.assistant.CommandRouter
+import ke.co.converters.heycca.data.history.HistoryRepository
+import ke.co.converters.heycca.data.settings.SettingsRepository
+import ke.co.converters.heycca.device.AppLauncher
+import ke.co.converters.heycca.device.ContactResolver
+import ke.co.converters.heycca.device.DeviceStatusManager
+import ke.co.converters.heycca.device.PhoneController
+import ke.co.converters.heycca.integrations.gmail.NotificationMailGateway
+import ke.co.converters.heycca.integrations.notifications.MessageStore
+import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
+import ke.co.converters.heycca.shizuku.PrivilegedCommandExecutor
+import ke.co.converters.heycca.shizuku.RebootController
+import ke.co.converters.heycca.shizuku.ShizukuManager
+import ke.co.converters.heycca.voice.SpeechRecognitionManager
+import ke.co.converters.heycca.voice.TextToSpeechManager
+import ke.co.converters.heycca.voice.WakeWordManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class HeyPApplication : Application() {
+    val graph by lazy { AppGraph(this) }
+    private var visibleActivities = 0
+    val isVisible: Boolean get() = visibleActivities > 0
+
+    override fun onCreate() {
+        super.onCreate()
+        Notifications.createChannels(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) { visibleActivities++ }
+            override fun onActivityStopped(activity: Activity) { visibleActivities-- }
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        graph.shizuku.start()
+    }
+}
+
+/** Everything that outlives a screen. */
+class AppGraph(app: HeyPApplication) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val settings = SettingsRepository(app)
+    val history = HistoryRepository(app)
+    val shizuku = ShizukuManager(app)
+    val status = DeviceStatusManager(app)
+    val messages = MessageStore()
+    val wakeWord = WakeWordManager(app)
+    val tts = TextToSpeechManager(app).apply { start() }
+    private val contacts = ContactResolver(app)
+    private val launcher = AppLauncher(app) { app.isVisible }
+    private val privileged = PrivilegedCommandExecutor(app)
+    val engine = AssistantEngine(
+        scope = scope,
+        speech = SpeechRecognitionManager(app),
+        tts = tts,
+        wakeWord = wakeWord,
+        router = CommandRouter(
+            context = app,
+            reboot = RebootController(shizuku::refresh, privileged::reboot),
+            apps = launcher,
+            phone = PhoneController(app, contacts),
+            status = status,
+            whatsApp = WhatsAppController(app, contacts, launcher),
+            messages = messages,
+            mail = NotificationMailGateway(messages),
+        ),
+        ai = AiInterpreter(),
+        settings = settings,
+        history = history,
+    )
+}
+
+object Notifications {
+    const val CHANNEL_WAKE = "wake_listener"
+    const val CHANNEL_REMINDER = "reminders"
+
+    fun createChannels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_WAKE, context.getString(R.string.channel_wake), NotificationManager.IMPORTANCE_LOW)
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_REMINDER, context.getString(R.string.channel_reminder), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        // Channel left behind by the Hey CCA version.
+        manager.deleteNotificationChannel("heycca_wake_listener")
+    }
+}

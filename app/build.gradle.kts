@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Signing comes from environment variables only. No key or password belongs in this repository.
+val keystorePath: String? = System.getenv("HEYP_KEYSTORE_FILE")?.takeIf { file(it).exists() }
+
 android {
     namespace = "ke.co.converters.heycca"
     compileSdk = 36
@@ -11,8 +14,31 @@ android {
         applicationId = "ke.co.converters.heycca"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 10
+        versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // The Redmi Note 13 Pro is arm64. The emulator tests add x86_64 with -PemulatorAbi.
+            abiFilters += "arm64-v8a"
+            if (project.hasProperty("emulatorAbi")) abiFilters += "x86_64"
+        }
+    }
+    signingConfigs {
+        if (keystorePath != null) create("personal") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("HEYP_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("HEYP_KEY_ALIAS")
+            keyPassword = System.getenv("HEYP_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("personal")
+        }
+        debug {
+            signingConfigs.findByName("personal")?.let { signingConfig = it }
+        }
     }
     buildFeatures {
         compose = true
@@ -22,7 +48,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    packaging {
+        // Compressed libraries keep the download small. Only the JNI bridge and runtime are used.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -30,11 +64,19 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.1")
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.datastore:datastore-preferences:1.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
+
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2025.12.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
