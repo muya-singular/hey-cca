@@ -17,7 +17,7 @@ object IntentParser {
     // Recognisers write the letter P, and Muya, in several ways.
     private val wakePrefix = Regex("^(?:(?:hey|hi|hello|ok|okay) )(?:peter(?: (?:muya|mooya|moya|muia|maya))?|p|pee|pea|pi)(?: |$)")
     private val politePrefix =
-        Regex("^(?:please|kindly|can you|could you|would you|will you|i want you to|i need you to) ")
+        Regex("^(?:please|kindly|just|can you|could you|would you|will you|i want you to|i need you to) ")
     private val politeSuffix = Regex(" (?:please|for me|thanks|thank you)$")
 
     private const val DEVICE = "(?:phone|device|smartphone|mobile|handset|redmi|xiaomi)"
