@@ -11,11 +11,13 @@ import ke.co.converters.heycca.assistant.AiInterpreter
 import ke.co.converters.heycca.assistant.AssistantEngine
 import ke.co.converters.heycca.assistant.CommandRouter
 import ke.co.converters.heycca.data.history.HistoryRepository
+import ke.co.converters.heycca.data.memory.MemoryRepository
 import ke.co.converters.heycca.data.settings.SettingsRepository
 import ke.co.converters.heycca.device.AppLauncher
 import ke.co.converters.heycca.device.ContactResolver
 import ke.co.converters.heycca.device.DeviceOwner
 import ke.co.converters.heycca.device.DeviceStatusManager
+import ke.co.converters.heycca.device.MusicController
 import ke.co.converters.heycca.device.PhoneController
 import ke.co.converters.heycca.device.WebAndMaps
 import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
@@ -23,6 +25,7 @@ import ke.co.converters.heycca.shizuku.PrivilegedCommandExecutor
 import ke.co.converters.heycca.shizuku.RebootController
 import ke.co.converters.heycca.shizuku.ShizukuManager
 import ke.co.converters.heycca.shizuku.ShizukuState
+import ke.co.converters.heycca.voice.AudioRouter
 import ke.co.converters.heycca.voice.SpeechRecognitionManager
 import ke.co.converters.heycca.voice.TextToSpeechManager
 import ke.co.converters.heycca.voice.WakeWordManager
@@ -61,6 +64,8 @@ class AppGraph(app: HeyPApplication) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = SettingsRepository(app)
     val history = HistoryRepository(app)
+    val memory = MemoryRepository(app)
+    val audio = AudioRouter(app)
     val shizuku = ShizukuManager(app)
     val owner = DeviceOwner(app)
     val localAdb = LocalAdb(app)
@@ -82,11 +87,15 @@ class AppGraph(app: HeyPApplication) {
             status = status,
             whatsApp = WhatsAppController(app, contacts, launcher),
             web = WebAndMaps(app, launcher),
+            music = MusicController(app, launcher),
+            memory = memory,
         ),
         ai = AiInterpreter(),
         settings = settings,
         history = history,
         country = contacts::country,
+        memory = memory,
+        audio = audio,
     )
 }
 

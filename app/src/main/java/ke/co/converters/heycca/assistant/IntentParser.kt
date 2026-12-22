@@ -65,6 +65,21 @@ object IntentParser {
     )
     private val nearby = Regex("^(?:find|find me|search for|look for|show me|where is|where are)(?: the| a| an| some)? (?:nearest |closest )?(.+?) (?:near me|nearby|near here|around here|close to me)$")
 
+    private const val ALWAYS = "(?: and (?:you |i want you to )?(?:should |must )?(?:always )?remember(?: it| that| me)?(?: always)?| always)?"
+    private val myName = Regex(
+        "^(?:remember (?:that )?)?(?:my name is|my names|i am called|call me (?!back\\b|later\\b|when\\b|an? \\b|at\\b|on\\b|tomorrow\\b)) ?(.+?)$ALWAYS$"
+    )
+    private val mySong = listOf(
+        Regex("^(?:remember (?:that )?)?my favou?rite songs?(?: is| are) (.+?)$ALWAYS$"),
+        Regex("^add (.+) to my favou?rites?(?: songs?| music)?$"),
+    )
+    private const val PLAYER = "music|spotify|youtube music|youtube"
+    private val play = Regex(
+        "^(?:(?:open|go to|launch|use) (?:my |the )?($PLAYER)(?: app| player)? and (?:then )?)?play (?:for )?(?:me )?" +
+            "(?:the song |a song called |the music )?(.+?)(?: (?:on|in|from|with|using) (spotify|youtube music|youtube))?$"
+    )
+    private val sing = Regex("^sing(?: for)?(?: me| us)?(?: a| any| another| the)?(?: song)?(?: for me)?(?: about)?((?: .+)?)$")
+
     private val percent = Regex("(\\d{1,3}) ?(?:%|percent)?$")
 
     fun normalize(raw: String): String {
@@ -106,7 +121,9 @@ object IntentParser {
                 return AssistantCommand.Cancel
         }
 
-        return parseSearchAndMaps(text)
+        return parseMemory(text)
+            ?: parseMusic(text)
+            ?: parseSearchAndMaps(text)
             ?: parseStatus(text)
             ?: parseFlashlight(text)
             ?: parseVolume(text)
@@ -177,6 +194,46 @@ object IntentParser {
             else -> return null
         }
         return AssistantCommand.ChangeVolume(change)
+    }
+
+    private fun title(text: String) = text.trim().split(' ').joinToString(" ") { it.replaceFirstChar(Char::titlecase) }
+
+    private fun parseMemory(text: String): AssistantCommand? {
+        when (text) {
+            "whats my name", "what is my name", "do you know my name", "do you remember my name", "who am i" ->
+                return AssistantCommand.RecallName
+            "what do you know about me", "what do you remember about me", "what do you remember" ->
+                return AssistantCommand.RecallEverything
+            "forget everything", "forget everything about me", "forget everything you know about me" ->
+                return AssistantCommand.ForgetEverything
+        }
+        if (Regex("^(?:what are|whats|what is|tell me) my favou?rite (?:songs?|music)$").matches(text)) return AssistantCommand.RecallSongs
+        myName.matchEntire(text)?.let { return AssistantCommand.RememberName(title(it.groupValues[1])) }
+        mySong.firstNotNullOfOrNull { it.matchEntire(text) }?.let { return AssistantCommand.RememberSong(title(it.groupValues[1])) }
+        return Regex("^remember (?:that )?(.{4,})$").matchEntire(text)?.let { AssistantCommand.RememberNote(it.groupValues[1]) }
+    }
+
+    private fun parseMusic(text: String): AssistantCommand? {
+        when (text) {
+            "pause", "pause music", "pause the music", "pause the song", "stop music", "stop the music", "stop the song", "stop playing",
+            "stop playing music" -> return AssistantCommand.ControlMusic(MediaAction.PAUSE)
+            "resume", "resume music", "resume the music", "continue the music", "continue playing", "play" ->
+                return AssistantCommand.ControlMusic(MediaAction.RESUME)
+            "next", "next song", "skip", "skip this song", "skip song", "play the next song", "play next song" ->
+                return AssistantCommand.ControlMusic(MediaAction.NEXT)
+            "previous song", "play the previous song", "go back a song", "last song" ->
+                return AssistantCommand.ControlMusic(MediaAction.PREVIOUS)
+        }
+        sing.matchEntire(text)?.let { return AssistantCommand.Sing(it.groupValues[1].trim().ifEmpty { null }) }
+        val match = play.matchEntire(text) ?: return null
+        val app = match.groupValues[1].ifEmpty { match.groupValues[3] }.trim().ifEmpty { null }?.takeIf { it != "music" }
+        val song = match.groupValues[2].trim()
+        return when {
+            Regex("^(?:one of |some of |any of )?my favou?rites?(?: songs?| music| one)?$").matches(song) -> AssistantCommand.PlayFavourite
+            Regex("^(?:some |any |a )?(?:music|songs?|something|anything)$").matches(song) -> AssistantCommand.PlayMusic(null, app)
+            Regex("\\bgames?\\b").containsMatchIn(song) -> null
+            else -> AssistantCommand.PlayMusic(title(song), app)
+        }
     }
 
     private fun parseSearchAndMaps(text: String): AssistantCommand? {

@@ -26,8 +26,8 @@ sealed interface AiResult {
  */
 class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/responses") {
 
-    suspend fun interpret(text: String, recent: List<Exchange>, apiKey: String, model: String): AiResult =
-        when (val answer = post(request(text, recent, model), apiKey, model, readTimeout = 30_000)) {
+    suspend fun interpret(text: String, recent: List<Exchange>, apiKey: String, model: String, about: String): AiResult =
+        when (val answer = post(request(text, recent, model, about), apiKey, model, readTimeout = 30_000)) {
             is Answer.Body -> parse(answer.json, text)
             is Answer.Problem -> AiResult.Failed(answer.message)
         }
@@ -35,6 +35,13 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
     /** Searches the web and returns an organized answer with its sources. */
     suspend fun search(query: String, recent: List<Exchange>, apiKey: String, model: String, country: String): ActionResult =
         when (val answer = post(searchRequest(query, recent, model, country), apiKey, model, readTimeout = 90_000)) {
+            is Answer.Body -> parseSearch(answer.json)
+            is Answer.Problem -> ActionResult(false, answer.message)
+        }
+
+    /** Writes a short original song. */
+    suspend fun writeSong(topic: String?, about: String, apiKey: String, model: String): ActionResult =
+        when (val answer = post(songRequest(topic, about, model), apiKey, model, readTimeout = 45_000)) {
             is Answer.Body -> parseSearch(answer.json)
             is Answer.Problem -> ActionResult(false, answer.message)
         }
@@ -78,7 +85,8 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
             "RESTART_DEVICE", "OPEN_APPLICATION", "OPEN_SETTINGS", "CALL", "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE",
             "VOLUME_SET", "FLASHLIGHT_ON", "FLASHLIGHT_OFF", "BATTERY", "NETWORK", "TIME", "DATE",
             "WHATSAPP_MESSAGE", "WHATSAPP_BUSINESS_MESSAGE", "WHATSAPP_CHAT", "WHATSAPP_BUSINESS_CHAT", "SEARCH_WEB",
-            "BROWSER_SEARCH", "NAVIGATE", "FIND_ON_MAP", "OPEN_MESSAGES", "READ_WHATSAPP", "READ_EMAIL", "END_CONVERSATION", "REPLY",
+            "BROWSER_SEARCH", "NAVIGATE", "FIND_ON_MAP", "OPEN_MESSAGES", "PLAY_MUSIC", "PLAY_FAVOURITE", "PAUSE_MUSIC", "NEXT_SONG", "SING",
+            "REMEMBER_NAME", "REMEMBER_FAVOURITE_SONG", "REMEMBER_NOTE", "READ_WHATSAPP", "READ_EMAIL", "END_CONVERSATION", "REPLY",
         )
 
         private const val INSTRUCTIONS =
@@ -90,12 +98,21 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
                 "follow-up question only when it helps. " +
                 "Use SEARCH_WEB for anything current or factual that needs looking up, such as news, prices, weather, " +
                 "sports, people, schools and businesses, and BROWSER_SEARCH only if the user wants the browser opened. " +
-                "target: the app name, contact name, phone number, place, or full search query. " +
+                "target: the app name, contact name, phone number, place, song and artist, user's name, song topic, or full search query. " +
+                "Leave target empty for PLAY_MUSIC if any music will do. For REMEMBER_NOTE put the fact in text. " +
                 "text: the message body for a WhatsApp message, or your spoken answer for REPLY, in one to four " +
                 "short plain sentences without markdown. value: 0 to 100 for VOLUME_SET, otherwise 0. " +
                 "Leave unused text fields empty."
 
-        fun request(text: String, recent: List<Exchange>, model: String): String {
+        fun songRequest(topic: String?, about: String, model: String): String = JSONObject().put("model", model)
+            .put(
+                "instructions", "Write a short, cheerful, completely original song of eight short rhyming lines for a phone " +
+                    "assistant to perform. Never reuse or imitate the words of an existing song, even if asked for one by name: " +
+                    "write something new on the same theme. Output only the eight lines, one per line. $about"
+            )
+            .put("input", "Sing about ${topic ?: "a great day with a friend"}").put("store", false).toString()
+
+        fun request(text: String, recent: List<Exchange>, model: String, about: String = ""): String {
             val input = JSONArray()
             recent.forEach {
                 input.put(JSONObject().put("role", "user").put("content", it.user))
@@ -116,7 +133,7 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
             val format = JSONObject().put("type", "json_schema").put("name", "phone_command")
                 .put("strict", true).put("schema", schema)
             return JSONObject().put("model", model)
-                .put("instructions", "$INSTRUCTIONS Today is ${LocalDate.now()}.").put("input", input)
+                .put("instructions", "$INSTRUCTIONS Today is ${LocalDate.now()}. $about").put("input", input)
                 .put("text", JSONObject().put("format", format)).put("store", false).toString()
         }
 
@@ -205,6 +222,14 @@ class AiInterpreter(private val endpoint: String = "https://api.openai.com/v1/re
                 else AssistantCommand.ComposeWhatsApp(target, text, json.getString("intent") == "WHATSAPP_BUSINESS_MESSAGE")
                 "WHATSAPP_CHAT" -> target.ifEmpty { null }?.let { AssistantCommand.OpenWhatsAppChat(it) }
                 "WHATSAPP_BUSINESS_CHAT" -> target.ifEmpty { null }?.let { AssistantCommand.OpenWhatsAppChat(it, business = true) }
+                "PLAY_MUSIC" -> AssistantCommand.PlayMusic(target.ifEmpty { null })
+                "PLAY_FAVOURITE" -> AssistantCommand.PlayFavourite
+                "PAUSE_MUSIC" -> AssistantCommand.ControlMusic(MediaAction.PAUSE)
+                "NEXT_SONG" -> AssistantCommand.ControlMusic(MediaAction.NEXT)
+                "SING" -> AssistantCommand.Sing(target.ifEmpty { null })
+                "REMEMBER_NAME" -> target.ifEmpty { null }?.let { AssistantCommand.RememberName(it) }
+                "REMEMBER_FAVOURITE_SONG" -> target.ifEmpty { null }?.let { AssistantCommand.RememberSong(it) }
+                "REMEMBER_NOTE" -> text.ifEmpty { null }?.let { AssistantCommand.RememberNote(it) }
                 "SEARCH_WEB" -> AssistantCommand.SearchWeb(target.ifEmpty { userText })
                 "BROWSER_SEARCH" -> AssistantCommand.SearchInBrowser(target.ifEmpty { userText })
                 "NAVIGATE" -> target.ifEmpty { null }?.let { AssistantCommand.Navigate(it) }

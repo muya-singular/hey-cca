@@ -58,7 +58,8 @@ class TextToSpeechManager(private val context: Context) {
     }
 
     /** Speaks and returns when finished. Returns false if no usable voice is installed. */
-    suspend fun speak(text: String, language: String, rate: Float, voice: String?): Boolean {
+    suspend fun speak(text: String, language: String, rate: Float, voice: String?, pitch: Float = 1f): Boolean {
+        if (text.isBlank()) return true
         if (withTimeoutOrNull(5_000) { ready.await() } != true) return false
         val tts = engine ?: return false
         if (tts.setLanguage(Locale.forLanguageTag(language)) < TextToSpeech.LANG_AVAILABLE &&
@@ -66,6 +67,7 @@ class TextToSpeechManager(private val context: Context) {
         ) return false
         if (voice != null) tts.voices?.firstOrNull { it.name == voice }?.let { tts.voice = it }
         tts.setSpeechRate(rate)
+        tts.setPitch(pitch)
 
         val id = "p-${counter++}"
         val done = CompletableDeferred<Unit>()
@@ -78,6 +80,12 @@ class TextToSpeechManager(private val context: Context) {
         withTimeoutOrNull(4_000L + spoken.length * 150L) { done.await() }
         waiting.remove(id)
         return true
+    }
+
+    /** A phone voice can't hold a tune, so each line gets its own pitch for a playful, sing-song delivery. */
+    suspend fun perform(lines: List<String>, language: String, rate: Float, voice: String?) {
+        val melody = floatArrayOf(1.0f, 1.25f, 1.1f, 0.85f)
+        lines.forEachIndexed { i, line -> if (!speak(line, language, rate * 0.9f, voice, melody[i % melody.size])) return }
     }
 
     fun stop() {

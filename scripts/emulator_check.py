@@ -69,6 +69,25 @@ def boot_id():
         return ""
 
 
+def open_app():
+    # Right after a restart Android can refuse the first attempt.
+    for _ in range(6):
+        shell(f"am start -W -n {APP}/.MainActivity", check=False)
+        if APP in shell("dumpsys activity activities | grep -m1 topResumedActivity", check=False):
+            break
+        time.sleep(5)
+    else:
+        raise SystemExit("FAIL: Hey P did not open")
+    no_crash()
+
+
+def no_crash():
+    log = adb("logcat", "-d", "-b", "crash", check=False)
+    if f"Process: {APP}" in log:
+        print(log[-4000:])
+        raise SystemExit("FAIL: Hey P crashed")
+
+
 def say(text):
     tap(find("Or type"))
     time.sleep(1)
@@ -123,7 +142,7 @@ adb("install", "-r", SHIZUKU)
 print("Installed:", shell(f"dumpsys package {APP} | grep -m2 -E 'versionName|targetSdk'"))
 print("Android", shell("getprop ro.build.version.release"), "API", shell("getprop ro.build.version.sdk"))
 
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 find("Phone restart")
 find("Tap to speak", 60)
 screenshot("home")
@@ -138,7 +157,7 @@ for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
     shell(f"pm grant {APP} android.permission.{permission}")
 shell("settings put global development_settings_enabled 1")
 print("Wi-Fi:", shell("cmd wifi status", check=False)[:300])
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 shell("input swipe 540 700 540 1700 300")
 tap(find("^\\|Settings$", 40))
 tap(find("^Start setup"))
@@ -167,9 +186,9 @@ wait_until(lambda: "All set. P can now restart" in shell("dumpsys notification -
 print("PASS: paired with Wireless debugging, without Shizuku")
 shell("cmd statusbar collapse")
 shell("settings put global adb_wifi_enabled 0")
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 shell("input keyevent BACK")
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 find("Ready without Shizuku", 40)
 screenshot("ready")
 restart_by_command("Restarting through this phone's Wireless debugging")
@@ -177,7 +196,7 @@ print("PASS: Hey P restarted the device through Wireless debugging, with Shizuku
 wait_until(lambda: shell("settings get global adb_wifi_enabled", check=False) == "0", 90, "Wireless debugging was left on")
 print("PASS: Wireless debugging was switched off again after the restart")
 
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 find("Ready without Shizuku", 60)
 time.sleep(10)
 for attempt in range(3):
@@ -202,7 +221,7 @@ for spoken, expected in (("google converters computer academy", "chrome"), ("tak
     say(spoken)
     wait_until(lambda: expected in top_app(), 40, f"'{spoken}' did not open {expected}: {top_app()}")
     print(f"PASS: '{spoken}' opened {expected}")
-    shell(f"am start -W -n {APP}/.MainActivity")
+    open_app()
     find("Tap to speak|That didn't work", 60)
 
 apk_dir = shell("pm path moe.shizuku.privileged.api").split("package:")[1].rsplit("/", 1)[0]
@@ -231,7 +250,7 @@ time.sleep(8)
 service = shell(f"dumpsys activity services {APP}/.voice.WakeWordService")
 if "isForeground=true" not in service:
     raise SystemExit("FAIL: background listening stopped\n" + service)
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 find("Listening on this phone only", 20)
 print("PASS: background listening keeps running on Android 16")
 
@@ -252,7 +271,7 @@ wait_until(listening, 120, "as assistant only, Hey P did not listen by itself af
 wait_until(lambda: "Listening for the wake phrase" in adb("logcat", "-d", "-s", "HeyP"), 60, "the microphone did not open")
 print("PASS: as default assistant only, Hey P listens by itself after a restart, without being opened")
 print(shell("dpm set-device-owner ke.co.converters.heycca/.device.OwnerReceiver"))
-shell(f"am start -W -n {APP}/.MainActivity")
+open_app()
 find("Ready without Shizuku", 40)
 find("Listening on this phone only", 40)
 screenshot("ready")
@@ -270,3 +289,5 @@ time.sleep(20)
 if not listening():
     raise SystemExit("FAIL: listening stopped with the screen off")
 print("PASS: still listening with the screen off and the phone locked")
+no_crash()
+print("PASS: no crashes")

@@ -28,6 +28,7 @@ data class AssistantSettings(
     val hasOpenAiKey: Boolean = false,
     val saveHistory: Boolean = true,
     val keepTalking: Boolean = true,
+    val useEarbuds: Boolean = false,
     val greeted: Boolean = false,
 ) {
     companion object {
@@ -54,6 +55,7 @@ class SettingsRepository(private val context: Context) {
             openAiModel = p[MODEL] ?: d.openAiModel,
             hasOpenAiKey = p[API_KEY] != null,
             saveHistory = p[HISTORY] ?: d.saveHistory,
+            useEarbuds = p[EARBUDS] ?: d.useEarbuds,
             keepTalking = p[KEEP_TALKING] ?: d.keepTalking,
             greeted = p[GREETED] ?: d.greeted,
         )
@@ -70,6 +72,7 @@ class SettingsRepository(private val context: Context) {
             p[SENSITIVITY] = s.wakeSensitivity.name
             p[MODEL] = s.openAiModel
             p[HISTORY] = s.saveHistory
+            p[EARBUDS] = s.useEarbuds
             p[KEEP_TALKING] = s.keepTalking
             p[GREETED] = s.greeted
         }
@@ -94,6 +97,7 @@ class SettingsRepository(private val context: Context) {
         val MODEL = stringPreferencesKey("openai_model")
         val API_KEY = stringPreferencesKey("openai_key_encrypted")
         val HISTORY = booleanPreferencesKey("save_history")
+        val EARBUDS = booleanPreferencesKey("use_earbuds")
         val KEEP_TALKING = booleanPreferencesKey("keep_talking")
         val GREETED = booleanPreferencesKey("greeted")
     }

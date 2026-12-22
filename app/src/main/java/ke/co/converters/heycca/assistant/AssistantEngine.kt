@@ -6,10 +6,12 @@ import android.os.SystemClock
 import android.util.Log
 import ke.co.converters.heycca.data.history.HistoryEntry
 import ke.co.converters.heycca.data.history.HistoryRepository
+import ke.co.converters.heycca.data.memory.MemoryRepository
 import ke.co.converters.heycca.data.settings.AssistantSettings
 import ke.co.converters.heycca.data.settings.SettingsRepository
 import ke.co.converters.heycca.device.ActionResult
 import ke.co.converters.heycca.device.Link
+import ke.co.converters.heycca.voice.AudioRouter
 import ke.co.converters.heycca.voice.SpeechRecognitionManager
 import ke.co.converters.heycca.voice.SpeechResult
 import ke.co.converters.heycca.voice.TextToSpeechManager
@@ -25,6 +27,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** P's own song, for when no OpenAI key is saved. */
+private const val HOUSE_SONG = "I live in your pocket, I wake when you call,\nI open your apps and I answer them all.\n" +
+    "Say hi in the morning, say bye late at night,\nI'll be here beside you, all charged up and bright.\n" +
+    "La la, little phone, with a voice of my own,\nWith me in your hand you are never alone!"
 
 enum class Phase { IDLE, LISTENING, PROCESSING, EXECUTING, SPEAKING, ERROR, UNAVAILABLE }
 
@@ -47,6 +54,8 @@ class AssistantEngine(
     private val settings: SettingsRepository,
     private val history: HistoryRepository,
     private val country: () -> String,
+    private val memory: MemoryRepository,
+    private val audio: AudioRouter,
 ) {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -56,7 +65,8 @@ class AssistantEngine(
 
     /** P answers first, so the user knows it heard its name without looking at the phone. */
     fun onWakeWord() = startTurn {
-        say("Yes?", settings.flow.first(), succeeded = true)
+        val name = memory.memory.first().name?.substringBefore(' ')
+        say(if (name == null) "Yes?" else "Yes, $name?", settings.flow.first(), succeeded = true)
         listenAndHandle()
     }
 
@@ -103,6 +113,7 @@ class AssistantEngine(
         turn = scope.launch {
             try {
                 wakeWord.pauseAndReleaseMicrophone()
+                audio.pauseMusic()
                 block()
             } catch (e: CancellationException) {
                 _state.update { it.copy(phase = Phase.IDLE, level = 0f) }
@@ -110,6 +121,8 @@ class AssistantEngine(
             } catch (e: Exception) {
                 _state.update { it.copy(phase = Phase.ERROR, response = "Something went wrong: ${e.message}", level = 0f) }
             } finally {
+                audio.usePhone()
+                audio.letMusicPlay()
                 wakeWord.resume()
             }
         }
@@ -121,6 +134,7 @@ class AssistantEngine(
         while (true) {
             val current = settings.flow.first()
             _state.update { AssistantUiState(Phase.LISTENING, response = it.response, links = it.links) }
+            if (current.useEarbuds) audio.useEarbuds()
             val result = speech.listen(
                 language = current.language,
                 onReady = ::readyTone,
@@ -170,10 +184,21 @@ class AssistantEngine(
         }
 
         _state.update { it.copy(phase = Phase.EXECUTING) }
+        if (command is AssistantCommand.Sing) {
+            sing(command, heard, current)
+            return false
+        }
+        // Give the speaker back first, or the music would start and pause again at once.
+        if (command.controlsMusic()) audio.letMusicPlay()
         val result = (command as? AssistantCommand.SearchWeb)?.let { search(it.query, current) } ?: router.run(command)
         record(heard, result.message, result.succeeded, current)
         remember(Exchange(heard, result.spoken))
         _state.update { it.copy(links = result.links) }
+        if (command.controlsMusic() && result.succeeded) {
+            // Shown, not spoken, so P doesn't talk over the song.
+            _state.update { it.copy(phase = Phase.IDLE, response = result.message) }
+            return true
+        }
         say(result.message, current, result.succeeded, spoken = result.spoken)
 
         if (command == AssistantCommand.RestartDevice && result.succeeded) {
@@ -182,6 +207,25 @@ class AssistantEngine(
             say("The phone accepted the restart command but hasn't restarted.", current, succeeded = false)
         }
         return command.endsConversation
+    }
+
+    private fun AssistantCommand.controlsMusic() =
+        this is AssistantCommand.PlayMusic || this is AssistantCommand.ControlMusic || this == AssistantCommand.PlayFavourite
+
+    private suspend fun sing(command: AssistantCommand.Sing, heard: String, current: AssistantSettings) {
+        val written = settings.openAiKey()?.let { ai.writeSong(command.topic, about(), it, current.openAiModel) }
+        val song = written?.takeIf { it.succeeded }?.message ?: HOUSE_SONG
+        record(heard, song, succeeded = true, current)
+        remember(Exchange(heard, song))
+        audio.usePhone()
+        _state.update { it.copy(phase = Phase.SPEAKING, response = song, level = 0f) }
+        tts.perform(song.lines().filter { it.isNotBlank() }, current.language, current.speechRate, current.voice)
+        _state.update { it.copy(phase = Phase.IDLE) }
+    }
+
+    /** What the user asked P to remember, for answers that fit them. */
+    private suspend fun about(): String = memory.memory.first().let {
+        if (it.isEmpty) "" else "Facts the user asked you to remember, written as if said to them: ${it.describe()}"
     }
 
     /** Null without an OpenAI key, so the router opens the results in the browser instead. */
@@ -203,7 +247,7 @@ class AssistantEngine(
         val key = settings.openAiKey()
             ?: return AiResult.Failed("I don't know how to do that yet. Add an OpenAI key in Settings for open questions.")
         if (SystemClock.elapsedRealtime() - lastExchange > 10 * 60_000L) recent.clear()
-        return ai.interpret(heard, recent.toList(), key, current.openAiModel)
+        return ai.interpret(heard, recent.toList(), key, current.openAiModel, about())
     }
 
     private suspend fun record(command: String, response: String, succeeded: Boolean, current: AssistantSettings) {
@@ -214,6 +258,7 @@ class AssistantEngine(
         text: String, current: AssistantSettings, succeeded: Boolean, failedPhase: Phase = Phase.ERROR,
         spoken: String = text,
     ) {
+        audio.usePhone()
         _state.update { it.copy(phase = Phase.SPEAKING, response = text, level = 0f) }
         tts.speak(spoken, current.language, current.speechRate, current.voice)
         _state.update { it.copy(phase = if (succeeded) Phase.IDLE else failedPhase) }

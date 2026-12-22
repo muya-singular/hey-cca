@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.lifecycleScope
 import ke.co.converters.heycca.adb.PairingService
+import ke.co.converters.heycca.data.memory.UserMemory
 import ke.co.converters.heycca.data.settings.AssistantSettings
 import ke.co.converters.heycca.security.PermissionManager
 import ke.co.converters.heycca.shizuku.ShizukuManager
@@ -121,8 +122,9 @@ class MainActivity : ComponentActivity() {
             }
             Screen.SETTINGS -> {
                 val voices by graph.tts.voices.collectAsState()
+                val memory by graph.memory.memory.collectAsState(UserMemory())
                 SettingsScreen(
-                    settings, voices, shizuku, remember(refreshes) { graph.owner.isActive }, paired,
+                    settings, voices, shizuku, remember(refreshes) { graph.owner.isActive }, paired, memory,
                     diagnostics = remember(refreshes, shizuku) { graph.shizuku.diagnostics() },
                     access = remember(refreshes) { accessList() },
                     actions = SettingsActions(
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         openDeveloperOptions = { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
                         startPairing = ::startPairing,
                         forgetPairing = { graph.localAdb.forget() },
+                        forgetMemory = { launch { graph.memory.clear() } },
                         clearHistory = { launch { graph.history.clear() }; toast("History cleared") },
                     ),
                     onBack = { screen = Screen.HOME },

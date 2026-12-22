@@ -1,14 +1,18 @@
 package ke.co.converters.heycca.assistant
 
 import ke.co.converters.heycca.assistant.AssistantCommand.*
+import ke.co.converters.heycca.data.memory.MemoryRepository
+import ke.co.converters.heycca.data.memory.UserMemory
 import ke.co.converters.heycca.device.ActionResult
 import ke.co.converters.heycca.device.AppLauncher
 import ke.co.converters.heycca.device.DeviceStatusManager
+import ke.co.converters.heycca.device.MusicController
 import ke.co.converters.heycca.device.PhoneController
 import ke.co.converters.heycca.device.WebAndMaps
 import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
 import ke.co.converters.heycca.shizuku.RebootController
 import ke.co.converters.heycca.shizuku.RebootOutcome
+import kotlinx.coroutines.flow.first
 
 const val GREETING = "Hello! I'm P, your personal phone assistant. How can I help?"
 
@@ -20,6 +24,8 @@ class CommandRouter(
     private val status: DeviceStatusManager,
     private val whatsApp: WhatsAppController,
     private val web: WebAndMaps,
+    private val music: MusicController,
+    private val memory: MemoryRepository,
 ) {
     suspend fun run(command: AssistantCommand): ActionResult = when (command) {
         RestartDevice -> when (val outcome = reboot.reboot()) {
@@ -43,14 +49,39 @@ class CommandRouter(
         is Navigate -> web.navigate(command.place)
         is FindOnMap -> web.findOnMap(command.query)
         is OpenMessages -> web.openMessages(command.mpesa)
+        is PlayMusic -> music.play(command.song, command.app)
+        PlayFavourite -> known().songs.randomOrNull()?.let { music.play(it, null) }
+            ?: ActionResult(false, "Tell me your favourite songs first. Say: my favourite song is, and then its name.")
+        is ControlMusic -> music.control(command.action)
+        // The engine performs songs itself. This is only reached if that changes.
+        is Sing -> ActionResult(false, "I can't sing right now.")
+        is RememberName -> remembered("Nice to meet you, ${command.name}. I'll remember your name.") { it.copy(name = command.name) }
+        is RememberSong -> remembered("Got it. I've added ${command.song} to your favourite songs.") { it.withSong(command.song) }
+        is RememberNote -> remembered("Okay, I'll remember that.") { it.withNote(command.note) }
+        RecallName -> ActionResult(true, known().name?.let { "Your name is $it." } ?: "You haven't told me yet. Say: my name is, and then your name.")
+        RecallSongs -> ActionResult(true, known().songs.let {
+            if (it.isEmpty()) "You haven't told me any favourite songs yet." else "Your favourite songs are ${it.joinToString(", ")}."
+        })
+        RecallEverything -> ActionResult(true, known().describe())
+        ForgetEverything -> {
+            memory.clear()
+            ActionResult(true, "Done. I've forgotten what you told me to remember.")
+        }
         ReadWhatsApp -> openInstead("whatsapp", "messages")
         ReadEmail -> openInstead("gmail", "emails")
-        Greeting -> ActionResult(true, GREETING)
+        Greeting -> ActionResult(true, known().name?.let { "Hello $it! I'm P. How can I help?" } ?: GREETING)
         Help -> ActionResult(
-            true, "You can say: search for a school near Nairobi, take me to Thika, open WhatsApp, call Dad, or restart my phone."
+            true, "You can say: search for a school near Nairobi, play some music, take me to Thika, open WhatsApp, call Dad, or restart my phone."
         )
         Cancel -> ActionResult(true, "Okay. Talk to you later.")
         is Reply -> ActionResult(true, command.text)
+    }
+
+    private suspend fun known() = memory.memory.first()
+
+    private suspend fun remembered(answer: String, change: (UserMemory) -> UserMemory): ActionResult {
+        memory.update(change)
+        return ActionResult(true, answer)
     }
 
     /**

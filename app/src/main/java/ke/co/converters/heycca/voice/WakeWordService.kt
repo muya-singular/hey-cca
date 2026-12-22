@@ -78,7 +78,8 @@ class WakeWordService : Service() {
                 WakeWordDetector(assets, settings.wakePhrase, settings.wakeSensitivity).use { detector ->
                     while (isActive) {
                         graph.wakeWord.paused.first { !it }
-                        if (record(detector)) {
+                        val useEarbuds = settings.useEarbuds && graph.audio.canUseEarbuds() && graph.audio.useEarbuds()
+                        if (record(detector, settings.useEarbuds, useEarbuds)) {
                             graph.wakeWord.pauseFromDetector()
                             withContext(Dispatchers.Main) { graph.engine.onWakeWord() }
                         }
@@ -114,7 +115,7 @@ class WakeWordService : Service() {
 
     /** Records until paused (false) or until the phrase is heard (true). Always frees the microphone. */
     @SuppressLint("MissingPermission")
-    private suspend fun record(detector: WakeWordDetector): Boolean {
+    private suspend fun record(detector: WakeWordDetector, earbudsWanted: Boolean, onEarbuds: Boolean): Boolean {
         check(PermissionManager.hasMicrophone(this)) { "Microphone permission was removed" }
         val minimum = AudioRecord.getMinBufferSize(
             WakeWordDetector.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -135,11 +136,17 @@ class WakeWordService : Service() {
             notifyText(getString(R.string.wake_notification_listening))
             NotificationManagerCompat.from(this).cancel(BootReceiver.REMINDER_ID)
 
+            val devices = graph.audio.deviceChanges
+            var chunks = 0
             val buffer = ShortArray(WakeWordDetector.CHUNK_SAMPLES)
             while (currentCoroutineContext().isActive && !graph.wakeWord.paused.value) {
                 val count = recorder.read(buffer, 0, buffer.size)
                 check(count >= 0) { "Microphone read failed ($count)" }
                 if (count > 0 && detector.accept(FloatArray(count) { buffer[it] / 32768f })) return true
+                // Every two seconds, see whether listening belongs on the other microphone.
+                if (earbudsWanted && ++chunks % 20 == 0 &&
+                    (graph.audio.deviceChanges != devices || graph.audio.canUseEarbuds() != onEarbuds)
+                ) return false
             }
             return false
         } finally {
@@ -148,6 +155,7 @@ class WakeWordService : Service() {
             } catch (_: IllegalStateException) {
             }
             recorder.release()
+            graph.audio.usePhone()
             graph.wakeWord.report(WakeStatus.Paused, usingMicrophone = false)
         }
     }

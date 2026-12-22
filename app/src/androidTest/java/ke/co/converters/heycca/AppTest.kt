@@ -37,6 +37,8 @@ class AppTest {
         rule.onNodeWithText("Hey P").assertIsDisplayed()
         say("what's my battery level", "Your battery is at")
         say("restart my phone", "Shizuku isn't installed")
+        say("my name is Peter", "Nice to meet you, Peter")
+        say("what is my name", "Your name is Peter")
         say("open an app that does not exist", "couldn't find an app called")
         rule.onNodeWithContentDescription("Command history").performScrollTo().performClick()
         // History is read from storage, so give the list a moment to arrive.

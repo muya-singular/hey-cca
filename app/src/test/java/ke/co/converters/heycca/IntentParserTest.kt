@@ -3,6 +3,7 @@ package ke.co.converters.heycca
 import ke.co.converters.heycca.assistant.AssistantCommand
 import ke.co.converters.heycca.assistant.AssistantCommand.*
 import ke.co.converters.heycca.assistant.IntentParser
+import ke.co.converters.heycca.assistant.MediaAction
 import ke.co.converters.heycca.assistant.SettingsSection
 import ke.co.converters.heycca.assistant.VolumeChange
 import org.junit.Assert.assertEquals
@@ -123,5 +124,28 @@ class IntentParserTest {
         check(OpenMessages(mpesa = false), "read my messages")
         check(ReadWhatsApp, "read my whatsapp messages")
         check(OpenApplication("whatsapp business"), "open WhatsApp Business")
+    }
+
+    @Test fun music() {
+        check(PlayMusic(null), "play some music", "open music and play me any music", "play me a song", "play music")
+        check(PlayMusic("Sura Yako By Sauti Sol"), "play Sura Yako by Sauti Sol", "Play me the song Sura Yako by Sauti Sol")
+        check(PlayMusic("Jerusalema", "spotify"), "play Jerusalema on Spotify", "open Spotify and play Jerusalema")
+        check(PlayFavourite, "play my favourite song", "play my favorite songs", "play one of my favourite songs")
+        check(ControlMusic(MediaAction.PAUSE), "pause the music", "stop the music")
+        check(ControlMusic(MediaAction.NEXT), "next song", "skip")
+        check(Sing(null), "sing me a song", "Sing a song for me", "just sing")
+        check(Sing("nairobi"), "sing me a song about Nairobi")
+        check(OpenApplication("music"), "open music")
+        check(Cancel, "stop")
+    }
+
+    @Test fun memory() {
+        check(RememberName("Peter Muya"), "My name is Peter Muya", "my name is Peter Muya and you should always remember it", "call me Peter Muya")
+        check(RecallName, "what's my name")
+        check(RememberSong("Sura Yako"), "my favourite song is Sura Yako", "my favorite song is Sura Yako, remember that".replace(", remember that", ""), "add Sura Yako to my favourites")
+        check(RecallSongs, "what are my favourite songs")
+        check(RememberNote("i teach at converters computer academy"), "Remember that I teach at Converters Computer Academy")
+        check(ForgetEverything, "forget everything about me")
+        check(Call("dad"), "call Dad")
     }
 }

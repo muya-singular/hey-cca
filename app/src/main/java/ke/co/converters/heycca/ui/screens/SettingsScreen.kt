@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import ke.co.converters.heycca.data.memory.UserMemory
 import ke.co.converters.heycca.data.settings.AssistantSettings
 import ke.co.converters.heycca.shizuku.ShizukuState
 import ke.co.converters.heycca.voice.WakePhrase
@@ -57,6 +58,7 @@ class SettingsActions(
     val startPairing: () -> Unit,
     val forgetPairing: () -> Unit,
     val clearHistory: () -> Unit,
+    val forgetMemory: () -> Unit,
 )
 
 @Composable
@@ -66,6 +68,7 @@ fun SettingsScreen(
     shizuku: ShizukuState,
     isOwner: Boolean,
     isPaired: Boolean,
+    memory: UserMemory,
     diagnostics: List<Pair<String, String>>,
     access: List<Access>,
     actions: SettingsActions,
@@ -140,6 +143,11 @@ fun SettingsScreen(
             Toggle("Keep the conversation going", "P listens again after each answer until you say “that’s all” or go quiet", settings.keepTalking) { on ->
                 actions.update { it.copy(keepTalking = on) }
             }
+            Toggle(
+                "Listen through Bluetooth earbuds",
+                "Uses their microphone while they're connected and no music is playing. Drains earbuds faster. Android 12 or later",
+                settings.useEarbuds,
+            ) { on -> actions.updateWake { it.copy(useEarbuds = on) } }
             Note("Say the phrase. P answers “Yes?” and beeps, then give your command.")
         }
 
@@ -164,7 +172,7 @@ fun SettingsScreen(
         Section("OpenAI") {
             Note(
                 "Used only for questions and commands P can't handle on the phone. The text of what you said, and up to " +
-                    "ten recent questions and answers, goes to OpenAI. Audio, contacts and messages are never sent."
+                    "ten recent questions and answers, goes to OpenAI. What you asked P to remember goes too. Audio, contacts and messages are never sent."
             )
             var key by remember { mutableStateOf("") }
             OutlinedTextField(
@@ -202,6 +210,12 @@ fun SettingsScreen(
                     "restrictions, and under Other permissions allow showing on the lock screen and opening new windows while " +
                     "running in the background."
             )
+        }
+
+        Section("What P remembers") {
+            Text(memory.describe())
+            Note("Kept on this phone. When P uses OpenAI, it sends these too, so answers fit you.")
+            if (!memory.isEmpty) OutlinedButton(actions.forgetMemory) { Text("Forget everything") }
         }
 
         Section("Privacy") {

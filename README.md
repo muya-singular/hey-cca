@@ -35,6 +35,9 @@ Say the wake phrase, wait for P to answer **"Yes?"** and beep, then give the com
 | "Google …", "Open Chrome and search for …" | Opens the results in Chrome |
 | "Take me to Thika", "Find a petrol station near me" | Opens Google Maps |
 | "Open my WhatsApp Business chat with John" | Opens that chat. "Message John saying …" prepares a message |
+| "Play some music", "Play Sura Yako on Spotify", "Next song", "Pause" | Plays in Spotify, YouTube Music or another music app |
+| "My name is Peter", "My favourite song is …", "Remember that …" | Remembers it. "Play my favourite songs" picks one. "Forget everything" clears it |
+| "Sing me a song about Nairobi" | Writes an original song and performs it in a sing-song voice |
 | "What's my M-Pesa balance" | Opens your messages app. P cannot read SMS |
 | "Turn on the flashlight", "Set volume to 40 percent" | Phone controls |
 | "What's my battery level", "What time is it", "Am I online" | Phone status |
