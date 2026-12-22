@@ -39,6 +39,8 @@ class AppTest {
         say("restart my phone", "Shizuku isn't installed")
         say("open an app that does not exist", "couldn't find an app called")
         rule.onNodeWithContentDescription("Command history").performScrollTo().performClick()
+        // History is read from storage, so give the list a moment to arrive.
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("restart my phone").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("restart my phone").assertIsDisplayed()
     }
 
