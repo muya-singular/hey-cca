@@ -51,6 +51,9 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" | tee /tmp/badging | grep -F "package: name='ke.co.converters.heycca'"
           grep -F "application-label:'Hey P'" /tmp/badging
           grep -E "sdkVersion|targetSdkVersion|native-code" /tmp/badging
+          if grep -E "READ_PHONE_STATE|EXTERNAL_STORAGE" /tmp/badging; then
+            echo "::error::A library added permissions Hey P does not need"; exit 1
+          fi
           # Google Play Protect blocks, or may block, downloaded apps that declare any of these.
           if "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E "RECEIVE_SMS|READ_SMS|NOTIFICATION_LISTENER|NotificationListenerService|ACCESSIBILITY|AccessibilityService|DEVICE_ADMIN|device_admin"; then
             echo "::error::Play Protect would block this APK"; exit 1
@@ -180,5 +183,5 @@ jobs:
         run: |
           mv app-debug.apk HeyP.apk
           gh release create "test-${{ github.run_number }}" HeyP.apk -R "$GITHUB_REPOSITORY" --prerelease \
-            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.2.0 test build ${{ github.run_number }}" \
+            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.2.1 test build ${{ github.run_number }}" \
             --notes "Debug build for testing. Uninstall Hey CCA before installing."
