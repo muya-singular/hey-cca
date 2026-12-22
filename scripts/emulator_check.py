@@ -36,7 +36,13 @@ def nodes():
 def find(pattern, seconds=30):
     end = time.time() + seconds
     while time.time() < end:
-        for node in nodes():
+        screen = nodes()
+        # A slow emulator sometimes shows "isn't responding" for its own system screens.
+        if any("isn't responding" in n.get("text", "") for n in screen):
+            tap(next(n for n in screen if n.get("text") == "Wait"))
+            time.sleep(5)
+            continue
+        for node in screen:
             if re.search(pattern, node.get("text", "") + "|" + node.get("content-desc", "")):
                 return node
         time.sleep(1)
@@ -66,53 +72,6 @@ def say(text):
     time.sleep(1)
     shell(f"input text '{text.replace(' ', '%s')}'")
     shell("input keyevent ENTER")
-
-
-adb("install", "-r", APK)
-adb("install", "-r", SHIZUKU)
-print("Installed:", shell(f"dumpsys package {APP} | grep -m2 -E 'versionName|targetSdk'"))
-print("Android", shell("getprop ro.build.version.release"), "API", shell("getprop ro.build.version.sdk"))
-
-shell(f"am start -W -n {APP}/.MainActivity")
-find("Phone restart")
-find("Tap to speak", 60)
-screenshot("home")
-
-say("restart my phone")
-find("Shizuku isn't running\\.|because Shizuku isn")
-print("PASS: with Shizuku stopped, Hey P reports the reason")
-screenshot("shizuku-stopped")
-
-apk_dir = shell("pm path moe.shizuku.privileged.api").split("package:")[1].rsplit("/", 1)[0]
-print(shell(f"{apk_dir}/lib/x86_64/libshizuku.so", check=False)[-400:])
-tap(find("Tap to allow in Shizuku", 40))
-tap(find("(?i)allow all the time"))
-find("^Ready", 20)
-print("PASS: Shizuku connected and authorized")
-screenshot("ready")
-
-shell("input swipe 540 700 540 1700 300")
-tap(find("^\\|Settings$"))
-find("Wake phrase|Phone restart")
-time.sleep(1)
-screenshot("settings")
-shell("input keyevent BACK")
-find("Tap to speak|That didn't work", 60)
-
-for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
-    shell(f"pm grant {APP} android.permission.{permission}")
-tap(next(n for n in nodes() if n.get("checkable") == "true"))
-find("Listening on this phone only", 40)
-screenshot("listening")
-shell("input keyevent HOME")
-time.sleep(8)
-service = shell(f"dumpsys activity services {APP}/.voice.WakeWordService")
-if "isForeground=true" not in service:
-    raise SystemExit("FAIL: background listening stopped\n" + service)
-shell(f"am start -W -n {APP}/.MainActivity")
-find("Listening on this phone only", 20)
-print("PASS: background listening keeps running on Android 16")
-
 
 
 def restart_by_command(expected_log):
@@ -156,21 +115,24 @@ def listening():
     return "isForeground=true" in shell(f"dumpsys activity services {APP}/.voice.WakeWordService", check=False)
 
 
-restart_by_command("Asking Shizuku to run")
-print("PASS: Hey P restarted the device through Shizuku's direct method")
-wait_until(lambda: "Turn P back on" in shell("dumpsys notification --noredact", check=False), 120, "no reminder after the restart")
-print("PASS: without the assistant role, Hey P offers to resume listening")
+adb("install", "-r", APK)
+adb("install", "-r", SHIZUKU)
+print("Installed:", shell(f"dumpsys package {APP} | grep -m2 -E 'versionName|targetSdk'"))
+print("Android", shell("getprop ro.build.version.release"), "API", shell("getprop ro.build.version.sdk"))
 
-# Default assistant and device owner. The emulator has no accounts, like the phone after setup.
-shell(f"cmd role add-role-holder --user 0 android.app.role.ASSISTANT {APP}")
-before = boot_id()
-adb("reboot")
-wait_until(lambda: len(boot_id()) == 36 and boot_id() != before, 240, "the emulator did not come back")
-wait_until(lambda: shell("getprop sys.boot_completed", check=False) == "1", 180, "the emulator did not finish starting")
-wait_until(listening, 120, "as assistant only, Hey P did not listen by itself after a restart")
-wait_until(lambda: "Listening for the wake phrase" in adb("logcat", "-d", "-s", "HeyP"), 60, "the microphone did not open")
-print("PASS: as default assistant only, Hey P listens by itself after a restart, without being opened")
+shell(f"am start -W -n {APP}/.MainActivity")
+find("Phone restart")
+find("Tap to speak", 60)
+screenshot("home")
+
+say("restart my phone")
+find("Shizuku isn't running\\.|because Shizuku isn")
+print("PASS: with Shizuku stopped, Hey P reports the reason")
+screenshot("shizuku-stopped")
+
 # Restart without Shizuku: pair with this device's own Wireless debugging, as the user would.
+for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
+    shell(f"pm grant {APP} android.permission.{permission}")
 shell("settings put global development_settings_enabled 1")
 print("Wi-Fi:", shell("cmd wifi status", check=False)[:300])
 shell(f"am start -W -n {APP}/.MainActivity")
@@ -197,7 +159,6 @@ wait_until(lambda: "All set. P can now restart" in shell("dumpsys notification -
 print("PASS: paired with Wireless debugging, without Shizuku")
 shell("cmd statusbar collapse")
 shell("settings put global adb_wifi_enabled 0")
-shell(f"am force-stop {'moe.shizuku.privileged.api'}")
 shell(f"am start -W -n {APP}/.MainActivity")
 shell("input keyevent BACK")
 shell(f"am start -W -n {APP}/.MainActivity")
@@ -208,6 +169,59 @@ print("PASS: Hey P restarted the device through Wireless debugging, with Shizuku
 wait_until(lambda: shell("settings get global adb_wifi_enabled", check=False) == "0", 90, "Wireless debugging was left on")
 print("PASS: Wireless debugging was switched off again after the restart")
 
+shell(f"am start -W -n {APP}/.MainActivity")
+find("Ready without Shizuku", 60)
+tap(find("^\\|Settings$"))
+tap(find("Remove pairing"))
+find("Start setup")
+shell("input keyevent BACK")
+
+apk_dir = shell("pm path moe.shizuku.privileged.api").split("package:")[1].rsplit("/", 1)[0]
+print(shell(f"{apk_dir}/lib/x86_64/libshizuku.so", check=False)[-400:])
+tap(find("Tap to allow in Shizuku", 40))
+tap(find("(?i)allow all the time"))
+find("^Ready", 20)
+print("PASS: Shizuku connected and authorized")
+screenshot("ready")
+
+shell("input swipe 540 700 540 1700 300")
+tap(find("^\\|Settings$"))
+find("Wake phrase|Phone restart")
+time.sleep(1)
+screenshot("settings")
+shell("input keyevent BACK")
+find("Tap to speak|That didn't work", 60)
+
+for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
+    shell(f"pm grant {APP} android.permission.{permission}")
+tap(next(n for n in nodes() if n.get("checkable") == "true"))
+find("Listening on this phone only", 40)
+screenshot("listening")
+shell("input keyevent HOME")
+time.sleep(8)
+service = shell(f"dumpsys activity services {APP}/.voice.WakeWordService")
+if "isForeground=true" not in service:
+    raise SystemExit("FAIL: background listening stopped\n" + service)
+shell(f"am start -W -n {APP}/.MainActivity")
+find("Listening on this phone only", 20)
+print("PASS: background listening keeps running on Android 16")
+
+
+
+restart_by_command("Asking Shizuku to run")
+print("PASS: Hey P restarted the device through Shizuku's direct method")
+wait_until(lambda: "Turn P back on" in shell("dumpsys notification --noredact", check=False), 120, "no reminder after the restart")
+print("PASS: without the assistant role, Hey P offers to resume listening")
+
+# Default assistant and device owner. The emulator has no accounts, like the phone after setup.
+shell(f"cmd role add-role-holder --user 0 android.app.role.ASSISTANT {APP}")
+before = boot_id()
+adb("reboot")
+wait_until(lambda: len(boot_id()) == 36 and boot_id() != before, 240, "the emulator did not come back")
+wait_until(lambda: shell("getprop sys.boot_completed", check=False) == "1", 180, "the emulator did not finish starting")
+wait_until(listening, 120, "as assistant only, Hey P did not listen by itself after a restart")
+wait_until(lambda: "Listening for the wake phrase" in adb("logcat", "-d", "-s", "HeyP"), 60, "the microphone did not open")
+print("PASS: as default assistant only, Hey P listens by itself after a restart, without being opened")
 print(shell("dpm set-device-owner ke.co.converters.heycca/.device.OwnerReceiver"))
 shell(f"am start -W -n {APP}/.MainActivity")
 find("Ready without Shizuku", 40)
