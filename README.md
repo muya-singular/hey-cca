@@ -1,61 +1,88 @@
-# Hey CCA — Android voice assistant (0.3.0)
+# Hey P
 
-Native Android starter app for the Xiaomi Redmi Note 13 Pro 4G / Android 16 target.
+**Your personal AI phone assistant.** A native Android app (Kotlin, Jetpack Compose) that opens apps, makes calls, controls the phone and restarts it by voice, without root.
 
-## Included
-- Kotlin + Jetpack Compose app shell.
-- Tap-to-speak English speech recognition using Android `SpeechRecognizer`.
-- Spoken responses using Android TextToSpeech.
-- Shizuku API integration using the documented UserService mechanism and permission request.
-- Voice command: **"restart my phone"** / **"reboot my phone"**. When Shizuku is running and Hey CCA has been authorized, the app executes `reboot` immediately without opening the power menu or asking for a second confirmation.
-- Voice commands to open WhatsApp, Facebook, YouTube, Instagram, Gmail, Chrome, Settings and Camera (subject to the apps being installed and package availability).
-- Shizuku connection status display.
-- GitHub Actions workflow to build the APK in the cloud.
+Built for the Xiaomi Redmi Note 13 Pro 4G on Android 16 / HyperOS 3. Works on arm64 phones with Android 10 or later. Package name: `ke.co.converters.heycca`.
+
+## Install on the Redmi
+
+1. Open the newest successful **Build Hey P APK** run under **Actions** and download **HeyP-debug-apk**. Unzip it to get `app-debug.apk`.
+2. **Uninstall the old Hey CCA app first.** It was signed with a different key, so Android refuses to update it.
+3. Open `app-debug.apk` on the phone and allow installing from that app if asked.
+4. Start Shizuku. In Hey P, tap **Phone restart**, then **Allow all the time**. It should say **Ready**.
+5. Tap the microphone, allow access, and say "open WhatsApp".
+6. Turn on **"Hey Peter"** on the home screen for hands-free use.
+
+For hands-free use on HyperOS, also open **Settings** in Hey P and turn on everything under **Access**. Then, in the phone's App info for Hey P, turn on **Background autostart**, set **Battery saver** to **No restrictions**, and under **Other permissions** allow **opening new windows while running in the background**. If Android blocks notification access for a downloaded app, open App info, tap the ⋮ menu and choose **Allow restricted settings**.
+
+## Using it
+
+Say the wake phrase, **wait for the beep**, then give the command. Saying both in one breath cuts off the start of the command.
+
+| Say | What happens |
+|---|---|
+| "Restart my phone" | Restarts at once through Shizuku, with no menu or second question |
+| "Open WhatsApp", "Launch Facebook" | Opens any installed app |
+| "Call Dad" | Calls a contact. If several match, P asks for the full name |
+| "Message John saying good morning" | Prepares the WhatsApp message; you tap Send |
+| "Read my latest WhatsApp notification", "Read my emails" | Reads WhatsApp or Gmail notifications currently on the phone |
+| "Turn on the flashlight", "Set volume to 40 percent" | Phone controls |
+| "What's my battery level", "What time is it", "Am I online" | Phone status |
+
+These all work without an OpenAI key. With a key, added in **Settings**, P also answers open questions and understands looser wording. The key is encrypted with Android Keystore and never leaves the phone except to OpenAI.
+
+"How do I restart my phone?" and "Don't restart my phone" do not restart it. The AI cannot cause a restart unless your own words asked for one.
+
+## Wake phrase
+
+Detection runs on the phone with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its open-vocabulary English keyword model. No licence key or custom training is needed: a phrase is a line of model tokens in `app/src/main/assets/wakeword/`.
+
+Scores from synthetic voices, using the default sensitivity (120 clips per phrase, 40 voices):
+
+| Phrase | Heard, clean | Heard, noisy | False triggers on lookalikes | On ordinary speech |
+|---|---|---|---|---|
+| **Hey Peter** (default) | 92% | 82% | 1 / 200 | 0 / 280 |
+| Hello Peter | 92% | 77% | 1 / 200 | 0 / 280 |
+| Hey Peter Muya | 80% | 62% | 0 / 200 | 0 / 280 |
+| Hey P | 57% | 46% | 35 / 200 | 0 / 280 |
+
+"Hey P" is still selectable, but it is too short for this model to be dependable. "Hey Pete" scored 84% clean and 62% noisy in a separate comparison. "Hey, pizza…" can sound like "Hey Peter" to the model. Someone greeting you with "Hey Peter" will also wake P; it beeps, listens and goes quiet if no command follows. If that happens a lot, choose "Hey Peter Muya".
+
+**These are not real-microphone results.** Repeat the measurement with `scripts/evaluate_wake_word.py`. For a dependable short phrase like "Hey P", train a dedicated model with a few hundred real recordings plus lookalikes, or create one in Picovoice Porcupine (needs an account and access key), then replace `WakeWordDetector`.
+
+## Shizuku and restarts
+
+Hey P has one fixed privileged operation, `reboot`, in a Shizuku UserService. It cannot run other shell commands, and it reports the actual reason if a restart fails.
+
+**After every restart, Shizuku has to start again.** Without root, only Shizuku can regain its ADB connection; Hey P cannot do it, and does not toggle debugging settings. Shizuku 13.6.0 can start itself on Android 13 or later when the phone is on trusted Wi-Fi, but users report this is unreliable on Android 16.
+
+| Problem | Try |
+|---|---|
+| Shizuku isn't running after a restart | Connect to your usual Wi-Fi and unlock the phone. Open Shizuku and tap Start. If that fails, turn Wireless debugging off and on once |
+| It never starts by itself | Turn on Shizuku's start on boot (it may be labelled for rooted devices). When turning on Wireless debugging, tick **Always allow on this network**. In Developer options, turn on **Disable adb authorization timeout**. Allow Background autostart for Shizuku |
+| Hey P says access was denied | In Shizuku, open authorized applications and turn on Hey P |
+| Commands fail with a permission error | On Xiaomi phones, turn on **USB debugging (Security settings)** in Developer options |
+| Background listening is off after a restart | Tap the "Turn P back on" notification. Android 14 and later do not let apps start the microphone at boot |
+| Background listening stops by itself | Recheck the battery and autostart settings above |
+
+## Build
+
+Every pull request and every push to `main` builds the APK in GitHub Actions. No Android Studio is needed. To build locally: `scripts/prepare_wake_model.sh && ./gradlew assembleDebug`.
+
+**Updating without uninstalling** needs a permanent signing key. Create one and add these repository secrets, then run **Build signed Hey P release**:
+
+```
+keytool -genkeypair -keystore heyp.keystore -alias heyp -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 heyp.keystore
+```
+
+`HEYP_KEYSTORE_BASE64`, `HEYP_KEYSTORE_PASSWORD`, `HEYP_KEY_ALIAS`, `HEYP_KEY_PASSWORD`. Keep the keystore file safe and never commit it.
 
 ## Not included yet
-- Always-on "Hey CCA" wake-word detection.
-- AI / OpenAI conversational intent parsing.
-- Gmail API/OAuth, reading messages, or WhatsApp message sending.
-- Automatic recovery/restart of Shizuku after a phone reboot.
-- Background always-listening service.
 
-## Important reboot requirement
-The reboot command is only available while the Shizuku server is running and the user has granted Hey CCA Shizuku permission. Shizuku's official API documentation explains that on non-rooted devices the Shizuku server normally must be started again after each device boot. This build does not bypass that Android restriction. If Shizuku is unavailable, Hey CCA reports that it cannot reboot instead of pretending it succeeded.
+- Gmail API with Google sign-in. Email reading uses notifications; `MailGateway` is the place to add it.
+- Sending WhatsApp messages without your tap. WhatsApp offers no supported way for a personal app to do this.
 
-The app does not request root, Device Owner, Accessibility Service, or factory reset. The first time, open Hey CCA and press **CONNECT SHIZUKU**, then approve its request in Shizuku. Keep Shizuku running. After authorization, the spoken reboot command invokes the shell command directly.
+## Licences
 
-## Build APK without Android Studio
-This project includes `.github/workflows/build-apk.yml`. The workflow runs unit tests, builds the debug APK, verifies its application ID, and uploads the APK as `HeyCCA-debug-apk`.
-
-1. Create a GitHub repository (for example, `hey-cca-android`).
-2. Upload the contents of this project to the repository's `main` branch. The easiest method is GitHub's web interface: **Add file → Upload files**. Upload the project files and folders, including `.github/workflows/build-apk.yml`.
-3. Open the repository's **Actions** tab and select **Build Hey CCA APK** (or let the push-triggered build start automatically).
-4. Run the workflow using **Run workflow** (or wait for the first push build).
-5. When it finishes successfully, open the workflow run and download the **HeyCCA-debug-apk** artifact.
-6. Extract the artifact ZIP; it contains `app-debug.apk`.
-7. Transfer `app-debug.apk` to your Redmi and install it. Android may ask you to allow installation from that browser/file manager.
-
-The GitHub Actions workflow uses JDK 17, Gradle 8.13 and Android Gradle Plugin 8.13.2. It compiles against Android SDK 36 and targets Android 16 (API 36).
-
-## First-run test on the Redmi
-1. Ensure Shizuku is running.
-2. Open Hey CCA.
-3. Tap **CONNECT SHIZUKU** and approve the permission request in Shizuku.
-4. Confirm the app displays **Connected and authorized**.
-5. Tap **TAP TO SPEAK** and say: `open WhatsApp`.
-6. Test restart only when you are ready to reboot: say `restart my phone`. It executes immediately if Shizuku remains available and permission is granted.
-
-## Technical details
-- Application ID: `ke.co.converters.heycca`
-- Minimum Android: 10 (API 29)
-- Compile SDK: 36
-- Target SDK: 36
-- Shizuku API: `dev.rikka.shizuku:api:13.1.5` and provider 13.1.5. Privileged reboot is dispatched by a fixed-operation UserService; the app does not invoke Shizuku's private `newProcess` API.
-- License for this project code: MIT. Shizuku API remains under its own license; see https://github.com/RikkaApps/Shizuku-API.
-
-## Limitations and safety
-- Speech recognition depends on the recognition service installed on the phone; it may use network connectivity.
-- The current version is tap-to-speak, not a background hotword assistant.
-- Reboot is intentionally immediate after recognizing the explicit reboot command. There is no second confirmation screen. Be aware that unsaved work can be lost.
-- Shizuku shell privileges are powerful. Only authorize applications you trust.
-- The source must pass the GitHub Actions build before an APK is available. A successful cloud build does not replace physical-device validation on the Redmi, including Shizuku authorization and actual reboot behavior.
+Project code: MIT. sherpa-onnx and its model: Apache 2.0. Shizuku API: see [Shizuku-API](https://github.com/RikkaApps/Shizuku-API).

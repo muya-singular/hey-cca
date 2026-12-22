@@ -22,7 +22,7 @@ data class AssistantSettings(
     val speechRate: Float = 1f,
     val voice: String? = null,
     val wakeWordEnabled: Boolean = false,
-    val wakePhrase: WakePhrase = WakePhrase.HELLO_PETER,
+    val wakePhrase: WakePhrase = WakePhrase.HEY_PETER,
     val wakeSensitivity: WakeSensitivity = WakeSensitivity.BALANCED,
     val openAiModel: String = DEFAULT_MODEL,
     val hasOpenAiKey: Boolean = false,
