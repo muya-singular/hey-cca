@@ -194,6 +194,17 @@ tap(remove)
 find("Start setup")
 shell("input keyevent BACK")
 
+def top_app():
+    return shell("dumpsys activity activities | grep -m1 topResumedActivity", check=False)
+
+
+for spoken, expected in (("google converters computer academy", "chrome"), ("take me to nairobi", "maps")):
+    say(spoken)
+    wait_until(lambda: expected in top_app(), 40, f"'{spoken}' did not open {expected}: {top_app()}")
+    print(f"PASS: '{spoken}' opened {expected}")
+    shell(f"am start -W -n {APP}/.MainActivity")
+    find("Tap to speak|That didn't work", 60)
+
 apk_dir = shell("pm path moe.shizuku.privileged.api").split("package:")[1].rsplit("/", 1)[0]
 print(shell(f"{apk_dir}/lib/x86_64/libshizuku.so", check=False)[-400:])
 tap(find("Tap to allow in Shizuku", 40))

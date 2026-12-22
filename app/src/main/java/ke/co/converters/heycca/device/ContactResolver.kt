@@ -55,8 +55,12 @@ class ContactResolver(private val context: Context) {
     }
 
     fun international(number: String): String? {
+        return PhoneNumberUtils.formatNumberToE164(number, country())
+    }
+
+    fun country(): String {
         val telephony = context.getSystemService(TelephonyManager::class.java)
-        val country = telephony?.simCountryIso?.ifBlank { null } ?: telephony?.networkCountryIso?.ifBlank { null } ?: "ke"
-        return PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT))
+        val code = telephony?.simCountryIso?.ifBlank { null } ?: telephony?.networkCountryIso?.ifBlank { null } ?: "ke"
+        return code.uppercase(Locale.ROOT)
     }
 }

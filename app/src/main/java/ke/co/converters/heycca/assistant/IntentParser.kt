@@ -38,6 +38,33 @@ object IntentParser {
         "^(?:send (?:a )?(?:whatsapp )?(?:message|text)? ?to|send|message|whatsapp|text|tell) (.+?) " +
             "(?:saying that|saying|that says|that|and say) (.+)$"
     )
+    private val chat = Regex(
+        "^(?:open|show|go to|read|check)(?: me)?(?: my| the)? (?:whatsapp )?(?:chat|conversation|messages?|chats) " +
+            "(?:with|from|for|of) (.+?)(?: (?:on|in) (?:my )?whatsapp)?$"
+    )
+
+    // "Search for X" is answered by P. Naming Chrome or the browser, or saying "Google X", opens the results.
+    private const val SEARCH = "(?:search|look)(?: up| for me| the web| the internet| online| google)?(?: for| about| up)?(?: me)?"
+    private val browserSearch = listOf(
+        Regex("^(?:open|go to|launch|use) (?:my |the |google )?(?:chrome|browser)(?: browser)? and (?:then )?$SEARCH (.+)$"),
+        Regex("^$SEARCH (.+) (?:in|on|with|using) (?:my |the |google )?(?:chrome|browser)$"),
+        Regex("^google (?!maps?\\b|chrome\\b|play\\b|drive\\b|photos\\b)(.+)$"),
+        Regex("^show me (?:the )?google results for (.+)$"),
+    )
+    private val webSearch = Regex(
+        "^(?:(?:open|go to|go on|use) (?:my |the )?(?:google|internet|web) and (?:then )?)?(?:$SEARCH|find out about|find information (?:on|about)) (.+?)" +
+            "(?: (?:on|in|from) (?:google|the internet|the web|online))?$"
+    )
+    private val navigate = Regex(
+        "^(?:(?:open|go to|use) (?:my )?(?:google )?maps? and (?:then )?)?(?:navigate(?: me)? to|take me to|" +
+            "(?:show me |give me |get |get me )?(?:the )?directions? to|how do i get to) (.+?)(?: (?:on|in|with|using) (?:google )?maps?)?$"
+    )
+    private val onMap = listOf(
+        Regex("^(?:open|go to|use) (?:my )?(?:google )?maps? and (?:then )?(?:find|search for|search|look for|show me|locate) (.+)$"),
+        Regex("^(?:find|search for|search|look for|show me|locate|where is) (.+) (?:on|in) (?:the |google )?maps?$"),
+    )
+    private val nearby = Regex("^(?:find|find me|search for|look for|show me|where is|where are)(?: the| a| an| some)? (?:nearest |closest )?(.+?) (?:near me|nearby|near here|around here|close to me)$")
+
     private val percent = Regex("(\\d{1,3}) ?(?:%|percent)?$")
 
     fun normalize(raw: String): String {
@@ -79,7 +106,8 @@ object IntentParser {
                 return AssistantCommand.Cancel
         }
 
-        return parseStatus(text)
+        return parseSearchAndMaps(text)
+            ?: parseStatus(text)
             ?: parseFlashlight(text)
             ?: parseVolume(text)
             ?: parseMessaging(text)
@@ -151,7 +179,24 @@ object IntentParser {
         return AssistantCommand.ChangeVolume(change)
     }
 
-    private fun parseMessaging(text: String): AssistantCommand? {
+    private fun parseSearchAndMaps(text: String): AssistantCommand? {
+        browserSearch.firstNotNullOfOrNull { it.matchEntire(text) }?.let { return AssistantCommand.SearchInBrowser(it.groupValues[1].trim()) }
+        navigate.matchEntire(text)?.let { return AssistantCommand.Navigate(it.groupValues[1].trim()) }
+        onMap.firstNotNullOfOrNull { it.matchEntire(text) }?.let { return AssistantCommand.FindOnMap(it.groupValues[1].trim()) }
+        nearby.matchEntire(text)?.let { return AssistantCommand.FindOnMap(it.groupValues[1].trim() + " near me") }
+        webSearch.matchEntire(text)?.let { return AssistantCommand.SearchWeb(it.groupValues[1].trim()) }
+        return null
+    }
+
+    private fun parseMessaging(spoken: String): AssistantCommand? {
+        val business = Regex("\\bwhatsapp business\\b").containsMatchIn(spoken)
+        val text = spoken.replaceFirst("whatsapp business", "whatsapp")
+            .replace(Regex("^(?:open|go to|launch) (?:my |the )?whatsapp and (?:then )?"), "")
+        if (Regex("\\bm ?pesa balance\\b").containsMatchIn(text)) return AssistantCommand.OpenMessages(mpesa = true)
+        if (Regex("^(?:read|check|show|open)(?: me)?(?: my| the)?(?: latest| last| new| unread| recent)?(?: sms| text messages?| messages?| texts?| m ?pesa messages?)$").matches(text)) {
+            return AssistantCommand.OpenMessages(mpesa = Regex("\\bm ?pesa\\b").containsMatchIn(text))
+        }
+        chat.matchEntire(text)?.let { return AssistantCommand.OpenWhatsAppChat(it.groupValues[1].removePrefix("my ").trim(), business) }
         if (Regex("^(?:read|check|show)(?: me)?(?: my| the)?(?: latest| last| new| unread| recent)?(?: whatsapp)(?: messages?| notifications?)?$").matches(text)) {
             return AssistantCommand.ReadWhatsApp
         }
@@ -160,7 +205,7 @@ object IntentParser {
         }
         val match = message.matchEntire(text) ?: return null
         val contact = match.groupValues[1].removePrefix("my ").removeSuffix(" on whatsapp").trim()
-        return AssistantCommand.ComposeWhatsApp(contact, match.groupValues[2].trim())
+        return AssistantCommand.ComposeWhatsApp(contact, match.groupValues[2].trim(), business)
     }
 
     private fun parseOpen(text: String): AssistantCommand? {

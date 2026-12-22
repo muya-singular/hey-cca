@@ -31,6 +31,11 @@ Say the wake phrase, wait for P to answer **"Yes?"** and beep, then give the com
 | "Call Dad" | Calls a contact. If several match, P asks for the full name |
 | "Message John saying good morning" | Prepares the WhatsApp message; you tap Send |
 | "Read my WhatsApp messages", "Read my emails" | Opens WhatsApp or Gmail. P cannot read them aloud yet |
+| "Search for Converters Computer Academy" | Searches the web with OpenAI, reads an organized answer and shows the sources. Without a key it opens Google |
+| "Google …", "Open Chrome and search for …" | Opens the results in Chrome |
+| "Take me to Thika", "Find a petrol station near me" | Opens Google Maps |
+| "Open my WhatsApp Business chat with John" | Opens that chat. "Message John saying …" prepares a message |
+| "What's my M-Pesa balance" | Opens your messages app. P cannot read SMS |
 | "Turn on the flashlight", "Set volume to 40 percent" | Phone controls |
 | "What's my battery level", "What time is it", "Am I online" | Phone status |
 

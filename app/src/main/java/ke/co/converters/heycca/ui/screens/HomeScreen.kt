@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -137,8 +138,25 @@ fun HomeScreen(
             }
             Text(
                 state.response, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
+                textAlign = if (state.response.length > 160) TextAlign.Start else TextAlign.Center,
+                style = if (state.response.length > 160) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge,
             )
+            if (state.links.isNotEmpty()) {
+                val browser = LocalUriHandler.current
+                Spacer(Modifier.height(12.dp))
+                state.links.forEachIndexed { index, link ->
+                    Text(
+                        "${index + 1}. ${link.title}",
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Open website") {
+                            try {
+                                browser.openUri(link.url)
+                            } catch (_: IllegalArgumentException) {
+                            }
+                        }.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
 
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

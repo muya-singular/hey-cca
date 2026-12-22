@@ -18,7 +18,15 @@ sealed interface AssistantCommand {
     data object NetworkStatus : AssistantCommand
     data object CurrentTime : AssistantCommand
     data object CurrentDate : AssistantCommand
-    data class ComposeWhatsApp(val contact: String, val text: String) : AssistantCommand
+    data class ComposeWhatsApp(val contact: String, val text: String, val business: Boolean = false) : AssistantCommand
+    data class OpenWhatsAppChat(val contact: String, val business: Boolean = false) : AssistantCommand
+
+    /** Searches with OpenAI and reads back an organized answer. */
+    data class SearchWeb(val query: String) : AssistantCommand
+    data class SearchInBrowser(val query: String) : AssistantCommand
+    data class Navigate(val place: String) : AssistantCommand
+    data class FindOnMap(val query: String) : AssistantCommand
+    data class OpenMessages(val mpesa: Boolean) : AssistantCommand
     data object ReadWhatsApp : AssistantCommand
     data object ReadEmail : AssistantCommand
     data object Greeting : AssistantCommand

@@ -14,20 +14,27 @@ class WhatsAppController(
     private val contacts: ContactResolver,
     private val launcher: AppLauncher,
 ) {
-    fun compose(contact: String, text: String): ActionResult {
-        val app = listOf("com.whatsapp", "com.whatsapp.w4b")
+    fun compose(contact: String, text: String, business: Boolean): ActionResult = open(contact, text, business)
+
+    fun openChat(contact: String, business: Boolean): ActionResult = open(contact, null, business)
+
+    private fun open(contact: String, text: String?, business: Boolean): ActionResult {
+        val apps = listOf("com.whatsapp", "com.whatsapp.w4b")
+        // Business was asked for by name, so never quietly use the other account.
+        val app = (if (business) apps.drop(1) else apps)
             .firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null }
-            ?: return ActionResult(false, "WhatsApp isn't installed.")
+            ?: return ActionResult(false, if (business) "WhatsApp Business isn't installed." else "WhatsApp isn't installed.")
         return when (val found = contacts.find(contact)) {
             is ContactLookup.Found -> {
                 val number = found.contact.international?.filter(Char::isDigit)
                     ?: return ActionResult(false, "The number saved for ${found.contact.name} doesn't look complete.")
-                val message = text.replaceFirstChar(Char::uppercase)
-                val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(number)
-                    .appendQueryParameter("text", message).build()
+                val address = Uri.Builder().scheme("https").authority("wa.me").appendPath(number)
+                if (text != null) address.appendQueryParameter("text", text.replaceFirstChar(Char::uppercase))
+                val uri = address.build()
                 launcher.start(
                     Intent(Intent.ACTION_VIEW, uri).setPackage(app),
-                    "Your message to ${found.contact.name} is ready. Tap send in WhatsApp.",
+                    if (text == null) "Opening your chat with ${found.contact.name}."
+                    else "Your message to ${found.contact.name} is ready. Tap send in WhatsApp.",
                 )
             }
             is ContactLookup.Several -> ActionResult(

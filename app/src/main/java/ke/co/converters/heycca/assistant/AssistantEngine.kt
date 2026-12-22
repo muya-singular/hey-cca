@@ -8,6 +8,8 @@ import ke.co.converters.heycca.data.history.HistoryEntry
 import ke.co.converters.heycca.data.history.HistoryRepository
 import ke.co.converters.heycca.data.settings.AssistantSettings
 import ke.co.converters.heycca.data.settings.SettingsRepository
+import ke.co.converters.heycca.device.ActionResult
+import ke.co.converters.heycca.device.Link
 import ke.co.converters.heycca.voice.SpeechRecognitionManager
 import ke.co.converters.heycca.voice.SpeechResult
 import ke.co.converters.heycca.voice.TextToSpeechManager
@@ -31,6 +33,7 @@ data class AssistantUiState(
     val command: String = "",
     val response: String = GREETING,
     val level: Float = 0f,
+    val links: List<Link> = emptyList(),
 )
 
 /** One conversation turn at a time, shared by the screen and the wake-word service. Main thread only. */
@@ -43,6 +46,7 @@ class AssistantEngine(
     private val ai: AiInterpreter,
     private val settings: SettingsRepository,
     private val history: HistoryRepository,
+    private val country: () -> String,
 ) {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -116,7 +120,7 @@ class AssistantEngine(
         var silences = 0
         while (true) {
             val current = settings.flow.first()
-            _state.update { AssistantUiState(Phase.LISTENING, response = if (silences > 0) it.response else "") }
+            _state.update { AssistantUiState(Phase.LISTENING, response = it.response, links = it.links) }
             val result = speech.listen(
                 language = current.language,
                 onReady = ::readyTone,
@@ -132,7 +136,11 @@ class AssistantEngine(
                 SpeechResult.Nothing -> {
                     // One quiet moment is thinking time. Two means the conversation is over.
                     if (++silences >= 2 || !current.keepTalking) {
-                        _state.value = AssistantUiState(response = "Say “${current.wakePhrase.label}” when you need me.")
+                        // A search answer stays on screen so the user can read it and open the links.
+                        _state.update {
+                            if (it.links.isNotEmpty()) it.copy(phase = Phase.IDLE, level = 0f)
+                            else AssistantUiState(response = "Say “${current.wakePhrase.label}” when you need me.")
+                        }
                         return
                     }
                 }
@@ -162,10 +170,11 @@ class AssistantEngine(
         }
 
         _state.update { it.copy(phase = Phase.EXECUTING) }
-        val result = router.run(command)
+        val result = (command as? AssistantCommand.SearchWeb)?.let { search(it.query, current) } ?: router.run(command)
         record(heard, result.message, result.succeeded, current)
-        remember(Exchange(heard, result.message))
-        say(result.message, current, result.succeeded)
+        remember(Exchange(heard, result.spoken))
+        _state.update { it.copy(links = result.links) }
+        say(result.message, current, result.succeeded, spoken = result.spoken)
 
         if (command == AssistantCommand.RestartDevice && result.succeeded) {
             // Still running means the phone accepted the command but did not act on it. Say so.
@@ -173,6 +182,14 @@ class AssistantEngine(
             say("The phone accepted the restart command but hasn't restarted.", current, succeeded = false)
         }
         return command.endsConversation
+    }
+
+    /** Null without an OpenAI key, so the router opens the results in the browser instead. */
+    private suspend fun search(query: String, current: AssistantSettings): ActionResult? {
+        val key = settings.openAiKey() ?: return null
+        say("Searching for $query.", current, succeeded = true)
+        _state.update { it.copy(phase = Phase.PROCESSING) }
+        return ai.search(query, recent.toList(), key, current.openAiModel, country())
     }
 
     /** Kept in memory only, so follow-up questions make sense. Forgotten after ten quiet minutes. */
@@ -195,9 +212,10 @@ class AssistantEngine(
 
     private suspend fun say(
         text: String, current: AssistantSettings, succeeded: Boolean, failedPhase: Phase = Phase.ERROR,
+        spoken: String = text,
     ) {
         _state.update { it.copy(phase = Phase.SPEAKING, response = text, level = 0f) }
-        tts.speak(text, current.language, current.speechRate, current.voice)
+        tts.speak(spoken, current.language, current.speechRate, current.voice)
         _state.update { it.copy(phase = if (succeeded) Phase.IDLE else failedPhase) }
     }
 

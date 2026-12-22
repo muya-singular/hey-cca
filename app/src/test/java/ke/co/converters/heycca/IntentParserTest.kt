@@ -90,4 +90,38 @@ class IntentParserTest {
         listOf(Cancel, RestartDevice, Call("dad")).forEach { assertTrue(it.endsConversation) }
         listOf(Reply("hi"), CurrentTime, Greeting, OpenApplication("whatsapp")).forEach { assertFalse(it.endsConversation) }
     }
+
+    @Test fun searches() {
+        check(
+            SearchWeb("converters computer academy"),
+            "Can you go to Google and search for me Converters Computer Academy?", "search for Converters Computer Academy",
+            "Look up Converters Computer Academy", "search the web for Converters Computer Academy",
+            "Search Converters Computer Academy on Google",
+        )
+        check(
+            SearchInBrowser("converters computer academy"),
+            "Google Converters Computer Academy", "Open Chrome and search for Converters Computer Academy",
+            "search Converters Computer Academy in Chrome",
+        )
+        check(OpenApplication("google maps"), "open Google Maps")
+        check(OpenApplication("chrome"), "open Chrome")
+    }
+
+    @Test fun maps() {
+        check(Navigate("thika road mall"), "Take me to Thika Road Mall", "navigate to Thika Road Mall", "Open Google Maps and show me directions to Thika Road Mall")
+        check(FindOnMap("petrol station near me"), "find a petrol station near me", "where is the nearest petrol station near me")
+        check(FindOnMap("kenyatta university"), "show me Kenyatta University on the map", "open Google Maps and search for Kenyatta University")
+    }
+
+    @Test fun whatsAppBusinessAndMessages() {
+        check(ComposeWhatsApp("john", "the class starts at nine", business = true),
+            "Open WhatsApp Business and message John saying the class starts at nine",
+            "send a WhatsApp Business message to John saying the class starts at nine")
+        check(OpenWhatsAppChat("john kamau", business = true), "open my WhatsApp Business chat with John Kamau", "open WhatsApp Business and open the conversation with John Kamau")
+        check(OpenWhatsAppChat("mum"), "open my chat with Mum", "read messages from Mum")
+        check(OpenMessages(mpesa = true), "what's my M-Pesa balance", "Go to my messages and read me my M-Pesa balance", "open my mpesa messages")
+        check(OpenMessages(mpesa = false), "read my messages")
+        check(ReadWhatsApp, "read my whatsapp messages")
+        check(OpenApplication("whatsapp business"), "open WhatsApp Business")
+    }
 }

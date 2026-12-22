@@ -59,4 +59,27 @@ class AiInterpreterTest {
         assertEquals(entries, HistoryRepository.decode(HistoryRepository.encode(entries)))
         assertTrue(HistoryRepository.decode("broken").isEmpty())
     }
+
+    @Test fun searchAnswersAreOrganizedWithSources() {
+        val text = "It is a computer school ([Example](https://example.com/a)).\n- **Phone:** see site [Two](https://two.example/b)"
+        val note = JSONObject().put("type", "url_citation").put("url", "https://example.com/a").put("title", "Example School")
+        val body = JSONObject().put(
+            "output", JSONArray().put(JSONObject().put("type", "web_search_call")).put(
+                JSONObject().put("type", "message").put(
+                    "content", JSONArray().put(JSONObject().put("type", "output_text").put("text", text).put("annotations", JSONArray().put(note)))
+                )
+            )
+        ).toString()
+        val result = AiInterpreter.parseSearch(body)
+        assertEquals("It is a computer school [1].\n- Phone: see site [2]", result.message)
+        assertEquals("It is a computer school.\nPhone: see site", result.spoken)
+        assertEquals(listOf("Example School" to "https://example.com/a", "Two" to "https://two.example/b"), result.links.map { it.title to it.url })
+        assertFalse(AiInterpreter.parseSearch("{}").succeeded)
+    }
+
+    @Test fun searchRequestUsesWebSearchForTheUsersCountry() {
+        val tool = JSONObject(AiInterpreter.searchRequest("x", emptyList(), "m", "KE")).getJSONArray("tools").getJSONObject(0)
+        assertEquals("web_search", tool.getString("type"))
+        assertEquals("KE", tool.getJSONObject("user_location").getString("country"))
+    }
 }

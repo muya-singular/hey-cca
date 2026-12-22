@@ -17,6 +17,7 @@ import ke.co.converters.heycca.device.ContactResolver
 import ke.co.converters.heycca.device.DeviceOwner
 import ke.co.converters.heycca.device.DeviceStatusManager
 import ke.co.converters.heycca.device.PhoneController
+import ke.co.converters.heycca.device.WebAndMaps
 import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
 import ke.co.converters.heycca.shizuku.PrivilegedCommandExecutor
 import ke.co.converters.heycca.shizuku.RebootController
@@ -80,10 +81,12 @@ class AppGraph(app: HeyPApplication) {
             phone = PhoneController(app, contacts),
             status = status,
             whatsApp = WhatsAppController(app, contacts, launcher),
+            web = WebAndMaps(app, launcher),
         ),
         ai = AiInterpreter(),
         settings = settings,
         history = history,
+        country = contacts::country,
     )
 }
 

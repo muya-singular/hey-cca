@@ -8,7 +8,12 @@ import android.provider.Settings
 import ke.co.converters.heycca.assistant.SettingsSection
 import ke.co.converters.heycca.security.PermissionManager
 
-data class ActionResult(val succeeded: Boolean, val message: String)
+data class Link(val title: String, val url: String)
+
+/** [spoken] differs from [message] only when the screen shows more than should be read aloud. */
+data class ActionResult(
+    val succeeded: Boolean, val message: String, val links: List<Link> = emptyList(), val spoken: String = message,
+)
 
 class AppLauncher(private val context: Context, private val isAppVisible: () -> Boolean) {
 

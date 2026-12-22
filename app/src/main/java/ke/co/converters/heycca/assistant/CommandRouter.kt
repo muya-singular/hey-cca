@@ -5,6 +5,7 @@ import ke.co.converters.heycca.device.ActionResult
 import ke.co.converters.heycca.device.AppLauncher
 import ke.co.converters.heycca.device.DeviceStatusManager
 import ke.co.converters.heycca.device.PhoneController
+import ke.co.converters.heycca.device.WebAndMaps
 import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
 import ke.co.converters.heycca.shizuku.RebootController
 import ke.co.converters.heycca.shizuku.RebootOutcome
@@ -18,6 +19,7 @@ class CommandRouter(
     private val phone: PhoneController,
     private val status: DeviceStatusManager,
     private val whatsApp: WhatsAppController,
+    private val web: WebAndMaps,
 ) {
     suspend fun run(command: AssistantCommand): ActionResult = when (command) {
         RestartDevice -> when (val outcome = reboot.reboot()) {
@@ -33,12 +35,19 @@ class CommandRouter(
         NetworkStatus -> status.network()
         CurrentTime -> status.time()
         CurrentDate -> status.date()
-        is ComposeWhatsApp -> whatsApp.compose(command.contact, command.text)
+        is ComposeWhatsApp -> whatsApp.compose(command.contact, command.text, command.business)
+        is OpenWhatsAppChat -> whatsApp.openChat(command.contact, command.business)
+        // The engine answers searches itself. This is the fallback when no OpenAI key is saved.
+        is SearchWeb -> web.searchInBrowser(command.query)
+        is SearchInBrowser -> web.searchInBrowser(command.query)
+        is Navigate -> web.navigate(command.place)
+        is FindOnMap -> web.findOnMap(command.query)
+        is OpenMessages -> web.openMessages(command.mpesa)
         ReadWhatsApp -> openInstead("whatsapp", "messages")
         ReadEmail -> openInstead("gmail", "emails")
         Greeting -> ActionResult(true, GREETING)
         Help -> ActionResult(
-            true, "You can say: restart my phone, open WhatsApp, call Dad, turn on the flashlight, or what's my battery level."
+            true, "You can say: search for a school near Nairobi, take me to Thika, open WhatsApp, call Dad, or restart my phone."
         )
         Cancel -> ActionResult(true, "Okay. Talk to you later.")
         is Reply -> ActionResult(true, command.text)
