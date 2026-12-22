@@ -178,8 +178,18 @@ print("PASS: Wireless debugging was switched off again after the restart")
 
 shell(f"am start -W -n {APP}/.MainActivity")
 find("Ready without Shizuku", 60)
-tap(find("^\\|Settings$"))
-tap(find("Remove pairing"))
+time.sleep(10)
+for attempt in range(3):
+    # Right after a restart the emulator can drop a tap.
+    tap(find("^\\|Settings$"))
+    try:
+        remove = find("^Remove pairing", 15)
+        break
+    except RuntimeError:
+        print("Settings did not open, trying again")
+else:
+    raise SystemExit("FAIL: Settings did not open")
+tap(remove)
 find("Start setup")
 shell("input keyevent BACK")
 

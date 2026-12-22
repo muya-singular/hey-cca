@@ -79,7 +79,17 @@ Hey P has one fixed privileged operation, a restart, which Shizuku runs directly
 
 **While locked.** P listens and can restart the phone. To open an app it wakes the screen and shows Android's unlock prompt; no app can bypass a PIN or fingerprint.
 
-**Restarting without Shizuku (on hold).** The normal APK leaves this out, because device administration may make Google Play Protect block the install. It is built only with `-PdeviceOwner`. It makes Hey P the phone's *device owner*. Android refuses it while any account, cloned app, second space or other user exists.
+**Restarting without Shizuku.** Hey P can connect to the phone's own Wireless debugging (Android 11 or later):
+
+1. On your usual Wi-Fi, open **Settings** in Hey P and tap **Start setup**.
+2. In **Wireless debugging**, tap **Pair device with pairing code** and leave the code window open.
+3. Pull down the notifications, tap **Enter code** under Hey P and type the 6 digits.
+
+P connects only when asked for a restart. It switches Wireless debugging on if needed, off and on once if it does not answer, and back off after the restart if P was the one that switched it on. It connects only to this phone, and can send only two requests: the restart, and the permission for that switch. It needs Wi-Fi you have allowed. Turn on **Disable adb authorization timeout** in Developer options, or Android forgets the pairing after a week without use.
+
+**Conversation.** P keeps listening after each answer until you say "that's all", "goodbye" or "thank you", or stay quiet twice. Turn this off under **Wake phrase** in Settings.
+
+**Device owner (on hold).** The normal APK leaves this out, because device administration may make Google Play Protect block the install. It is built only with `-PdeviceOwner`. It makes Hey P the phone's *device owner*. Android refuses it while any account, cloned app, second space or other user exists.
 
 1. Back up the phone, including WhatsApp, and make sure you know every account password.
 2. Remove every account under **Settings, Accounts**, and any dual apps or Second Space.
