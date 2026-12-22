@@ -181,7 +181,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv app-debug.apk HeyP.apk
-          gh release create "test-${{ github.run_number }}" HeyP.apk -R "$GITHUB_REPOSITORY" --prerelease \
+          # Each version gets its own file name, so a phone can't mix up old and new downloads.
+          NAME="HeyP-1.3.0-build${{ github.run_number }}.apk"
+          mv app-debug.apk "$NAME"
+          gh release create "test-${{ github.run_number }}" "$NAME" -R "$GITHUB_REPOSITORY" --prerelease \
             --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.3.0 test build ${{ github.run_number }}" \
             --notes "Debug build for testing. Uninstall Hey CCA before installing."
