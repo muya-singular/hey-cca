@@ -47,12 +47,16 @@ class WakeWordDetector(assets: AssetManager, phrase: WakePhrase, sensitivity: Wa
             numTrailingBlanks = phrase.trailingBlanks,
         ),
     )
-    private val stream = spotter.createStream()
+    private var stream = spotter.createStream()
     private var gate = EnergyGate()
 
     /** Feeds 16 kHz mono samples in the range -1..1. Returns true when the phrase was heard. */
     fun accept(samples: FloatArray): Boolean {
-        for (chunk in gate.offer(samples)) {
+        val wasOpen = gate.isOpen
+        val chunks = gate.offer(samples)
+        // Earlier audio left in a stream measurably lowers detection, so each sound starts clean.
+        if (!wasOpen && chunks.isNotEmpty()) newStream()
+        for (chunk in chunks) {
             stream.acceptWaveform(chunk, SAMPLE_RATE)
             while (spotter.isReady(stream)) {
                 spotter.decode(stream)
@@ -66,8 +70,13 @@ class WakeWordDetector(assets: AssetManager, phrase: WakePhrase, sensitivity: Wa
     }
 
     fun reset() {
-        spotter.reset(stream)
+        newStream()
         gate = EnergyGate()
+    }
+
+    private fun newStream() {
+        stream.release()
+        stream = spotter.createStream()
     }
 
     override fun close() {
