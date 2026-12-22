@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.keystore
+*.jks
+.kotlin/
+# Downloaded by scripts/prepare_wake_model.sh
+app/src/main/assets/wakeword/model/
