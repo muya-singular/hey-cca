@@ -37,16 +37,18 @@ These all work without an OpenAI key. With a key, added in **Settings**, P also 
 
 Detection runs on the phone with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its open-vocabulary English keyword model. No licence key or custom training is needed: a phrase is a line of model tokens in `app/src/main/assets/wakeword/`.
 
-Scores from synthetic voices, using the default sensitivity (120 clips per phrase, 40 voices):
+Scores from synthetic voices at the default sensitivity (40 voices, 120 clips per phrase):
 
 | Phrase | Heard, clean | Heard, noisy | False triggers on lookalikes | On ordinary speech |
 |---|---|---|---|---|
-| **Hey Peter** (default) | 92% | 82% | 1 / 200 | 0 / 280 |
-| Hello Peter | 92% | 77% | 1 / 200 | 0 / 280 |
-| Hey Peter Muya | 80% | 62% | 0 / 200 | 0 / 280 |
-| Hey P | 57% | 46% | 35 / 200 | 0 / 280 |
+| **Hey Peter** (default) | 97% | 96% | 35 / 300 | 0 / 150 |
+| Hello Peter | 98% | 89% | 0 / 300 | 0 / 150 |
+| Hey Peter Muya | 95% | 86% | 0 / 300 | 0 / 150 |
+| Hey P | 62% | 52% | 27 / 300 | 0 / 150 |
 
-"Hey P" is still selectable, but it is too short for this model to be dependable. "Hey Pete" scored 84% clean and 62% noisy in a separate comparison. "Hey, pizza…" can sound like "Hey Peter" to the model. Someone greeting you with "Hey Peter" will also wake P; it beeps, listens and goes quiet if no command follows. If that happens a lot, choose "Hey Peter Muya".
+"Hey Peter" is mostly triggered by "Hey Pete" and "Hey, pay the meter". Strict sensitivity brings that to 13 of 300 and still hears 94% of clean clips.
+
+"Hey P" is still selectable, but it is too short for this model to be dependable. "Hey Pete" lost to "Hey Peter" in an earlier side-by-side test, 84% to 92%. "Hey, pizza…" can sound like "Hey Peter" to the model. Someone greeting you with "Hey Peter" will also wake P; it beeps, listens and goes quiet if no command follows. If that happens a lot, choose "Hey Peter Muya".
 
 **These are not real-microphone results.** Repeat the measurement with `scripts/evaluate_wake_word.py`. For a dependable short phrase like "Hey P", train a dedicated model with a few hundred real recordings plus lookalikes, or create one in Picovoice Porcupine (needs an account and access key), then replace `WakeWordDetector`.
 

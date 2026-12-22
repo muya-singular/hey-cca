@@ -64,7 +64,7 @@ def main():
         spotter = sherpa_onnx.KeywordSpotter(
             tokens=str(MODEL / "tokens.txt"), encoder=str(MODEL / "encoder.onnx"),
             decoder=str(MODEL / "decoder.onnx"), joiner=str(MODEL / "joiner.onnx"),
-            num_threads=2, num_trailing_blanks=blanks, keywords_file=str(ROOT / f"{name}.txt"),
+            num_threads=2, max_active_paths=8, num_trailing_blanks=blanks, keywords_file=str(ROOT / f"{name}.txt"),
             keywords_score=SCORE, keywords_threshold=THRESHOLD)
 
         def hears(x):

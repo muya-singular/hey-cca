@@ -13,13 +13,13 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
  */
 enum class WakePhrase(val label: String, val keywordsFile: String, val trailingBlanks: Int, val note: String) {
     HEY_PETER("Hey Peter", "wakeword/hey_peter.txt", 1, "Recommended"),
-    HELLO_PETER("Hello Peter", "wakeword/hello_peter.txt", 1, "Equally reliable"),
+    HELLO_PETER("Hello Peter", "wakeword/hello_peter.txt", 1, "Fewest accidental activations"),
     HEY_PETER_MUYA("Hey Peter Muya", "wakeword/hey_peter_muya.txt", 1, "Best if people often call you Peter"),
     HEY_P("Hey P", "wakeword/hey_p.txt", 4, "Short, so it is often missed"),
 }
 
 enum class WakeSensitivity(val score: Float, val threshold: Float) {
-    STRICT(1.5f, 0.25f),
+    STRICT(1.0f, 0.25f),
     BALANCED(2.0f, 0.10f),
     SENSITIVE(3.0f, 0.05f),
 }
@@ -41,6 +41,8 @@ class WakeWordDetector(assets: AssetManager, phrase: WakePhrase, sensitivity: Wa
                 provider = "cpu",
                 modelType = "zipformer2",
             ),
+            // Twice the default. In testing this cut missed phrases by more than half.
+            maxActivePaths = 8,
             keywordsFile = phrase.keywordsFile,
             keywordsScore = sensitivity.score,
             keywordsThreshold = sensitivity.threshold,
