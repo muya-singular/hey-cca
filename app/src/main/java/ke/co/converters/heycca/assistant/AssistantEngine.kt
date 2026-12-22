@@ -3,6 +3,7 @@ package ke.co.converters.heycca.assistant
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
+import android.util.Log
 import ke.co.converters.heycca.data.history.HistoryEntry
 import ke.co.converters.heycca.data.history.HistoryRepository
 import ke.co.converters.heycca.data.settings.AssistantSettings
@@ -14,6 +15,7 @@ import ke.co.converters.heycca.voice.WakeWordManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,8 +74,17 @@ class AssistantEngine(
         if (_state.value.phase == Phase.ERROR) _state.value = AssistantUiState(response = "Phone restart is ready.")
     }
 
+    /** A typed command interrupts P while it is listening or speaking, instead of being lost. */
     fun submitText(text: String) {
-        if (text.isNotBlank()) startTurn { handle(listOf(text.trim())) }
+        if (text.isBlank()) return
+        scope.launch {
+            if (_state.value.phase == Phase.LISTENING || _state.value.phase == Phase.SPEAKING) {
+                tts.stop()
+                turn?.cancelAndJoin()
+            }
+            Log.i("HeyP", "Typed command, starting: ${turn?.isActive != true}")
+            startTurn { handle(listOf(text.trim())) }
+        }
     }
 
     fun greetOnce() = scope.launch {

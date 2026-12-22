@@ -98,8 +98,9 @@ def restart_by_command(expected_log):
                 time.sleep(3)
             return
         time.sleep(2)
+    print("Hey P log:", adb("logcat", "-d", "-s", "HeyP", "AndroidRuntime", check=False)[-5000:])
+    print("On screen:", [n.get("text") for n in nodes() if n.get("text")])
     screenshot("failure")
-    print(adb("logcat", "-d", "-t", "300", check=False))
     raise SystemExit("FAIL: the device did not restart")
 
 
