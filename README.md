@@ -79,7 +79,7 @@ Hey P has one fixed privileged operation, a restart, which Shizuku runs directly
 
 **While locked.** P listens and can restart the phone. To open an app it wakes the screen and shows Android's unlock prompt; no app can bypass a PIN or fingerprint.
 
-**Restarting without Shizuku.** This makes Hey P the phone's *device owner*. Android refuses it while any account, cloned app, second space or other user exists.
+**Restarting without Shizuku (on hold).** The normal APK leaves this out, because device administration may make Google Play Protect block the install. It is built only with `-PdeviceOwner`. It makes Hey P the phone's *device owner*. Android refuses it while any account, cloned app, second space or other user exists.
 
 1. Back up the phone, including WhatsApp, and make sure you know every account password.
 2. Remove every account under **Settings, Accounts**, and any dual apps or Second Space.

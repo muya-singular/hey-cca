@@ -14,8 +14,8 @@ android {
         applicationId = "ke.co.converters.heycca"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.1.0"
+        versionCode = 14
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // The Redmi Note 13 Pro is arm64. The emulator tests add x86_64 with -PemulatorAbi.
@@ -40,6 +40,8 @@ android {
             signingConfigs.findByName("personal")?.let { signingConfig = it }
         }
     }
+    // Device administration can make Google Play Protect block a downloaded APK, so it is opt-in.
+    if (project.hasProperty("deviceOwner")) sourceSets.getByName("debug").manifest.srcFile("src/owner/AndroidManifest.xml")
     buildFeatures {
         compose = true
         aidl = true
