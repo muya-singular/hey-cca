@@ -203,9 +203,6 @@ class MainActivity : ComponentActivity() {
             Access("Display over other apps", "Lets P open apps while you use something else", PermissionManager.canOpenAppsInBackground(this)) {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self))
             },
-            Access("Notification access", "To read WhatsApp and Gmail notifications when you ask", PermissionManager.canReadNotifications(this)) {
-                open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            },
             Access("Unrestricted battery", "Keeps background listening alive", PermissionManager.ignoresBatteryOptimization(this)) {
                 open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             },

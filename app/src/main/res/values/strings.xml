@@ -10,5 +10,4 @@
     <string name="wake_notification_stop">Turn off</string>
     <string name="boot_title">Turn P back on</string>
     <string name="boot_text">Your phone restarted. Tap to resume background listening.</string>
-    <string name="notification_access_label">Hey P message reading</string>
 </resources>

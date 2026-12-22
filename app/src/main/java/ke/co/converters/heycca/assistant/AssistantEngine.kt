@@ -129,8 +129,8 @@ class AssistantEngine(
         }
 
         _state.update { it.copy(phase = Phase.EXECUTING) }
-        val result = router.run(command, current.readMessagesWhileLocked)
-        record(heard, if (command.isPrivate()) "Read aloud" else result.message, result.succeeded, current)
+        val result = router.run(command)
+        record(heard, result.message, result.succeeded, current)
         if (command is AssistantCommand.Reply || command == AssistantCommand.Greeting) {
             recent.addLast(Exchange(heard, result.message))
             if (recent.size > 4) recent.removeFirst()
@@ -143,8 +143,6 @@ class AssistantEngine(
             say("The phone accepted the restart command but hasn't restarted.", current, succeeded = false)
         }
     }
-
-    private fun AssistantCommand.isPrivate() = this == AssistantCommand.ReadWhatsApp || this == AssistantCommand.ReadEmail
 
     private suspend fun askAi(heard: String, current: AssistantSettings): AiResult {
         val key = settings.openAiKey()

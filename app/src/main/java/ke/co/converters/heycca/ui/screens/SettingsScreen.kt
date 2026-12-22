@@ -168,9 +168,6 @@ fun SettingsScreen(
 
         Section("Privacy") {
             Toggle("Save command history", "Kept only on this phone", settings.saveHistory) { on -> actions.update { it.copy(saveHistory = on) } }
-            Toggle("Read messages while locked", "Anyone nearby could ask P", settings.readMessagesWhileLocked) { on ->
-                actions.update { it.copy(readMessagesWhileLocked = on) }
-            }
             Note(
                 "The wake phrase is detected on this phone and that audio is never saved or sent. After the beep, your phone's " +
                     "speech service, usually Google's, turns your command into text and may use the internet."

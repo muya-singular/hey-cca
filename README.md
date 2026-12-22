@@ -17,7 +17,7 @@ Built for the Xiaomi Redmi Note 13 Pro 4G on Android 16 / HyperOS 3. Works on ar
 5. Tap the microphone, allow access, and say "open WhatsApp".
 6. Turn on **"Hey Peter"** on the home screen for hands-free use.
 
-For hands-free use on HyperOS, also open **Settings** in Hey P and turn on everything under **Access**. Then, in the phone's App info for Hey P, turn on **Background autostart**, set **Battery saver** to **No restrictions**, and under **Other permissions** allow **opening new windows while running in the background**. If Android blocks notification access for a downloaded app, open App info, tap the ⋮ menu and choose **Allow restricted settings**.
+For hands-free use on HyperOS, also open **Settings** in Hey P and turn on everything under **Access**. Then, in the phone's App info for Hey P, turn on **Background autostart**, set **Battery saver** to **No restrictions**, and under **Other permissions** allow **opening new windows while running in the background**.
 
 ## Using it
 
@@ -29,7 +29,7 @@ Say the wake phrase, **wait for the beep**, then give the command. Saying both i
 | "Open WhatsApp", "Launch Facebook" | Opens any installed app |
 | "Call Dad" | Calls a contact. If several match, P asks for the full name |
 | "Message John saying good morning" | Prepares the WhatsApp message; you tap Send |
-| "Read my latest WhatsApp notification", "Read my emails" | Reads WhatsApp or Gmail notifications currently on the phone |
+| "Read my WhatsApp messages", "Read my emails" | Opens WhatsApp or Gmail. P cannot read them aloud yet |
 | "Turn on the flashlight", "Set volume to 40 percent" | Phone controls |
 | "What's my battery level", "What time is it", "Am I online" | Phone status |
 
@@ -86,7 +86,7 @@ base64 -w0 heyp.keystore
 
 ## Not included yet
 
-- Gmail API with Google sign-in. Email reading uses notifications; `MailGateway` is the place to add it.
+- Reading messages or emails aloud. Notification access would allow it, but Google Play Protect blocks downloaded apps that ask for it in several countries, including Kenya. Email can be added properly with the Gmail API and Google sign-in.
 - Sending WhatsApp messages without your tap. WhatsApp offers no supported way for a personal app to do this.
 
 ## Licences

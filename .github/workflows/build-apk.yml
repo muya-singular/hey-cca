@@ -51,6 +51,10 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" | tee /tmp/badging | grep -F "package: name='ke.co.converters.heycca'"
           grep -F "application-label:'Hey P'" /tmp/badging
           grep -E "sdkVersion|targetSdkVersion|native-code" /tmp/badging
+          # Google Play Protect blocks downloaded apps that declare any of these.
+          if "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E "RECEIVE_SMS|READ_SMS|NOTIFICATION_LISTENER|NotificationListenerService|ACCESSIBILITY|AccessibilityService"; then
+            echo "::error::Play Protect would block this APK"; exit 1
+          fi
           unzip -l "$APK" | grep -E "wakeword/(model/encoder.onnx|hello_peter.txt)"
           "$TOOLS/apksigner" verify --print-certs "$APK"
           ls -l /home/runner/.android/debug.keystore
@@ -90,6 +94,11 @@ jobs:
       - name: Build for the emulator
         run: ./gradlew --no-daemon -PemulatorAbi assembleDebug assembleDebugAndroidTest
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: HeyP-debug-apk
+          path: /tmp/phone
+
       - name: Download Shizuku
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,6 +120,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install /tmp/phone/app-debug.apk && adb shell am start -W -n ke.co.converters.heycca/.MainActivity && adb uninstall ke.co.converters.heycca
             ./gradlew --no-daemon -PemulatorAbi connectedDebugAndroidTest
             python3 scripts/emulator_check.py app/build/outputs/apk/debug/app-debug.apk /tmp/shizuku.apk emulator-results
 
@@ -169,5 +180,5 @@ jobs:
         run: |
           mv app-debug.apk HeyP.apk
           gh release create "test-${{ github.run_number }}" HeyP.apk -R "$GITHUB_REPOSITORY" --prerelease \
-            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.0.0 test build ${{ github.run_number }}" \
+            --target "${{ github.event.pull_request.head.sha }}" --title "Hey P 1.0.1 test build ${{ github.run_number }}" \
             --notes "Debug build for testing. Uninstall Hey CCA before installing."
