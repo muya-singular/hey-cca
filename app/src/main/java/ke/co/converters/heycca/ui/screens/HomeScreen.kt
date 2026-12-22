@@ -78,7 +78,7 @@ fun WakeStatus.label() = when (this) {
 fun HomeScreen(
     state: AssistantUiState,
     shizuku: ShizukuState,
-    isOwner: Boolean,
+    worksWithoutShizuku: Boolean,
     isAssistant: Boolean,
     wake: WakeStatus,
     wakePhrase: String,
@@ -159,9 +159,9 @@ fun HomeScreen(
                     Modifier.fillMaxWidth().clickable(onClick = onShizuku).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Dot(if (isOwner || shizuku == ShizukuState.READY) Good else Warning)
+                    Dot(if (worksWithoutShizuku || shizuku == ShizukuState.READY) Good else Warning)
                     Text("Phone restart", Modifier.padding(start = 12.dp).weight(1f))
-                    Text(if (isOwner) "Ready without Shizuku" else shizuku.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                    Text(if (worksWithoutShizuku) "Ready without Shizuku" else shizuku.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {

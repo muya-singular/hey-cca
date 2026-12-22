@@ -54,6 +54,8 @@ class SettingsActions(
     val openShizuku: () -> Unit,
     val releaseOwner: () -> Unit,
     val openDeveloperOptions: () -> Unit,
+    val startPairing: () -> Unit,
+    val forgetPairing: () -> Unit,
     val clearHistory: () -> Unit,
 )
 
@@ -63,6 +65,7 @@ fun SettingsScreen(
     voices: List<String>,
     shizuku: ShizukuState,
     isOwner: Boolean,
+    isPaired: Boolean,
     diagnostics: List<Pair<String, String>>,
     access: List<Access>,
     actions: SettingsActions,
@@ -85,7 +88,21 @@ fun SettingsScreen(
                 )
                 return@Section
             }
-            Text(shizuku.label(), style = MaterialTheme.typography.bodyLarge)
+            if (isPaired) {
+                Text("Ready without Shizuku", style = MaterialTheme.typography.bodyLarge)
+                Note(
+                    "When you ask for a restart, P connects to this phone's own Wireless debugging. The phone must be on Wi-Fi " +
+                        "you have allowed. If P has to switch Wireless debugging on, it switches it off again after the restart."
+                )
+                OutlinedButton(actions.forgetPairing) { Text("Remove pairing") }
+            } else {
+                Text("Restart without Shizuku", style = MaterialTheme.typography.bodyLarge)
+                Note("1. Connect to your home Wi-Fi and tap Start setup.")
+                Note("2. In Wireless debugging, tap Pair device with pairing code. Leave the code window open.")
+                Note("3. Pull down the notifications, tap Enter code under Hey P, and type the 6 digits.")
+                Button(actions.startPairing) { Text("Start setup") }
+            }
+            Text("Shizuku: ${shizuku.label()}", Modifier.padding(top = 8.dp))
             diagnostics.forEach { (name, value) ->
                 Row(Modifier.fillMaxWidth()) {
                     Note(name, Modifier.weight(1f))

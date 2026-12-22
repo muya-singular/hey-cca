@@ -10,4 +10,12 @@
     <string name="wake_notification_stop">Turn off</string>
     <string name="boot_title">Turn P back on</string>
     <string name="boot_text">Your phone restarted. Tap to resume background listening.</string>
+    <string name="channel_setup">Setup</string>
+    <string name="pairing_title">Restart without Shizuku</string>
+    <string name="pairing_waiting">In Wireless debugging, tap Pair device with pairing code. Leave that window open.</string>
+    <string name="pairing_enter">Keep the code window open. Tap Enter code here and type the 6 digits.</string>
+    <string name="pairing_action">Enter code</string>
+    <string name="pairing_checking">Checking the code…</string>
+    <string name="pairing_done">All set. P can now restart this phone without Shizuku.</string>
+    <string name="pairing_timeout">Setup timed out. Open Hey P to start again.</string>
 </resources>

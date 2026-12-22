@@ -14,8 +14,8 @@ android {
         applicationId = "ke.co.converters.heycca"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.1.1"
+        versionCode = 15
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // The Redmi Note 13 Pro is arm64. The emulator tests add x86_64 with -PemulatorAbi.
@@ -52,6 +52,7 @@ android {
     }
     packaging {
         // Compressed libraries keep the download small. Only the JNI bridge and runtime are used.
+        resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "org/bouncycastle/pqc/**", "org/bouncycastle/x509/*.properties")
         jniLibs.useLegacyPackaging = true
         jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     }
@@ -72,6 +73,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Talks to this phone's own Wireless debugging. Apache 2.0.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
 
     testImplementation("junit:junit:4.13.2")

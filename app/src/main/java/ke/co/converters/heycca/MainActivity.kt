@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.lifecycleScope
+import ke.co.converters.heycca.adb.PairingService
 import ke.co.converters.heycca.data.settings.AssistantSettings
 import ke.co.converters.heycca.security.PermissionManager
 import ke.co.converters.heycca.shizuku.ShizukuManager
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshes++
         graph.shizuku.refresh()
+        graph.localAdb.refresh()
         NotificationManagerCompat.from(this).cancel(BootReceiver.REMINDER_ID)
         lifecycleScope.launch {
             // Android only lets the microphone service start while the app is on screen.
@@ -92,6 +94,7 @@ class MainActivity : ComponentActivity() {
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
         val state by graph.engine.state.collectAsState()
         val shizuku by graph.shizuku.state.collectAsState()
+        val paired by graph.localAdb.ready.collectAsState()
         val wake by graph.wakeWord.status.collectAsState()
         val settings by graph.settings.flow.collectAsState(AssistantSettings())
         BackHandler(screen != Screen.HOME) { screen = Screen.HOME }
@@ -101,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 val battery = remember(refreshes, state.phase) { graph.status.batteryPercent() }
                 val network = remember(refreshes, state.phase) { graph.status.networkName() }
                 HomeScreen(
-                    state, shizuku, remember(refreshes) { graph.owner.isActive },
+                    state, shizuku, paired || remember(refreshes) { graph.owner.isActive },
                     remember(refreshes) { AssistantService.isDefaultAssistant(this) }, wake, settings.wakePhrase.label, battery, network,
                     onMicrophone = { withPermissions(Manifest.permission.RECORD_AUDIO) { graph.engine.onMicrophoneButton() } },
                     onText = graph.engine::submitText,
@@ -119,7 +122,7 @@ class MainActivity : ComponentActivity() {
             Screen.SETTINGS -> {
                 val voices by graph.tts.voices.collectAsState()
                 SettingsScreen(
-                    settings, voices, shizuku, remember(refreshes) { graph.owner.isActive },
+                    settings, voices, shizuku, remember(refreshes) { graph.owner.isActive }, paired,
                     diagnostics = remember(refreshes, shizuku) { graph.shizuku.diagnostics() },
                     access = remember(refreshes) { accessList() },
                     actions = SettingsActions(
@@ -133,6 +136,8 @@ class MainActivity : ComponentActivity() {
                             refreshes++
                         },
                         openDeveloperOptions = { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
+                        startPairing = ::startPairing,
+                        forgetPairing = { graph.localAdb.forget() },
                         clearHistory = { launch { graph.history.clear() }; toast("History cleared") },
                     ),
                     onBack = { screen = Screen.HOME },
@@ -187,6 +192,23 @@ class MainActivity : ComponentActivity() {
     private fun openShizuku() {
         val launch = packageManager.getLaunchIntentForPackage(ShizukuManager.SHIZUKU_PACKAGE)
         open(launch ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
+    }
+
+    private fun startPairing() {
+        val begin = {
+            PairingService.start(this)
+            // Scrolls to, and highlights, the Wireless debugging row.
+            val row = "toggle_adb_wireless"
+            open(
+                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                    .putExtra(":settings:fragment_args_key", row)
+                    .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", row) })
+            )
+        }
+        if (Build.VERSION.SDK_INT < 30) return toast("This needs Android 11 or later.")
+        if (Build.VERSION.SDK_INT >= 33) withPermissions(Manifest.permission.POST_NOTIFICATIONS) {
+            if (PermissionManager.hasNotifications(this)) begin() else toast("Allow notifications, because the code is entered there.")
+        } else begin()
     }
 
     private fun openAssistantSettings() {

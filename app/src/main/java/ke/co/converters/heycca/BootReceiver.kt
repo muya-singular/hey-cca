@@ -25,6 +25,7 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         graph.scope.launch {
             try {
+                graph.localAdb.restoreWirelessDebugging()
                 if (!graph.settings.flow.first().wakeWordEnabled) return@launch
                 val listening = withTimeoutOrNull(8_000) { graph.wakeWord.status.first { it is WakeStatus.Listening } }
                 if (listening == null && PermissionManager.hasNotifications(context)) {

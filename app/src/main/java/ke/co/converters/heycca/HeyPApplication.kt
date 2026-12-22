@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Bundle
+import ke.co.converters.heycca.adb.LocalAdb
 import ke.co.converters.heycca.assistant.AiInterpreter
 import ke.co.converters.heycca.assistant.AssistantEngine
 import ke.co.converters.heycca.assistant.CommandRouter
@@ -50,6 +51,7 @@ class HeyPApplication : Application() {
         graph.scope.launch {
             graph.shizuku.state.collect { if (it == ShizukuState.READY) graph.engine.onRestartAvailable() }
         }
+        graph.scope.launch { graph.localAdb.ready.collect { if (it) graph.engine.onRestartAvailable() } }
     }
 }
 
@@ -60,6 +62,7 @@ class AppGraph(app: HeyPApplication) {
     val history = HistoryRepository(app)
     val shizuku = ShizukuManager(app)
     val owner = DeviceOwner(app)
+    val localAdb = LocalAdb(app)
     val status = DeviceStatusManager(app)
     val wakeWord = WakeWordManager(app)
     val tts = TextToSpeechManager(app).apply { start() }
@@ -72,7 +75,7 @@ class AppGraph(app: HeyPApplication) {
         tts = tts,
         wakeWord = wakeWord,
         router = CommandRouter(
-            reboot = RebootController(owner::reboot, shizuku::refresh, privileged::reboot),
+            reboot = RebootController(owner::reboot, shizuku::refresh, privileged::reboot, localAdb::reboot),
             apps = launcher,
             phone = PhoneController(app, contacts),
             status = status,
@@ -87,6 +90,7 @@ class AppGraph(app: HeyPApplication) {
 object Notifications {
     const val CHANNEL_WAKE = "wake_listener"
     const val CHANNEL_REMINDER = "reminders"
+    const val CHANNEL_SETUP = "setup"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -95,6 +99,9 @@ object Notifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDER, context.getString(R.string.channel_reminder), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_SETUP, context.getString(R.string.channel_setup), NotificationManager.IMPORTANCE_HIGH)
         )
         // Channel left behind by the Hey CCA version.
         manager.deleteNotificationChannel("heycca_wake_listener")

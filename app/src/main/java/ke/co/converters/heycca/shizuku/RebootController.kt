@@ -7,39 +7,42 @@ sealed interface RebootOutcome {
     data class Unavailable(val message: String) : RebootOutcome
 }
 
+/** Tries each restart method that is set up, and reports the most useful reason if none works. */
 class RebootController(
     private val rebootAsOwner: () -> OwnerReboot,
     private val currentState: () -> ShizukuState,
-    private val execute: suspend () -> PrivilegedResult,
+    private val rebootWithShizuku: suspend () -> PrivilegedResult,
+    /** Null when Hey P hasn't been paired with Wireless debugging. */
+    private val rebootWithWirelessDebugging: suspend () -> PrivilegedResult?,
 ) {
     suspend fun reboot(): RebootOutcome {
-        // Android's own command comes first. Shizuku is used when Hey P isn't the device owner.
         when (val owner = rebootAsOwner()) {
             OwnerReboot.Dispatched -> return RebootOutcome.Dispatched
             is OwnerReboot.Refused -> return RebootOutcome.Unavailable(owner.message)
             OwnerReboot.NotOwner -> Unit
         }
-        when (currentState()) {
-            ShizukuState.READY -> Unit
-            ShizukuState.NOT_INSTALLED -> return RebootOutcome.Unavailable(
-                "I can't restart the phone because Shizuku isn't installed."
-            )
-            ShizukuState.NOT_RUNNING -> return RebootOutcome.Unavailable(
-                "I can't restart the phone because Shizuku isn't running. Open Shizuku and start it first."
-            )
-            ShizukuState.UNSUPPORTED -> return RebootOutcome.Unavailable(
-                "I can't restart the phone because this Shizuku version is too old."
-            )
-            ShizukuState.NEEDS_PERMISSION -> return RebootOutcome.Unavailable(
-                "I can't restart the phone yet. Allow Hey P in Shizuku first."
-            )
-            ShizukuState.DENIED -> return RebootOutcome.Unavailable(
-                "I can't restart the phone because Shizuku access was denied. Turn on Hey P under authorized applications in Shizuku."
-            )
-        }
-        return when (val result = execute()) {
+        // Shizuku is quickest while it happens to be running, because it is already connected.
+        val state = currentState()
+        val shizuku = if (state == ShizukuState.READY) rebootWithShizuku() else null
+        if (shizuku == PrivilegedResult.Dispatched) return RebootOutcome.Dispatched
+
+        return when (val direct = rebootWithWirelessDebugging()) {
             PrivilegedResult.Dispatched -> RebootOutcome.Dispatched
-            is PrivilegedResult.Failed -> RebootOutcome.Unavailable("The restart didn't go through. ${result.reason}.")
+            is PrivilegedResult.Failed -> RebootOutcome.Unavailable("I couldn't restart the phone. ${direct.reason}.")
+            null -> RebootOutcome.Unavailable(
+                if (shizuku is PrivilegedResult.Failed) "The restart didn't go through. ${shizuku.reason}."
+                else explain(state)
+            )
         }
+    }
+
+    private fun explain(state: ShizukuState) = when (state) {
+        ShizukuState.NEEDS_PERMISSION -> "I can't restart the phone yet. Allow Hey P in Shizuku first."
+        ShizukuState.DENIED ->
+            "I can't restart the phone because Shizuku access was denied. Turn on Hey P under authorized applications in Shizuku."
+        ShizukuState.UNSUPPORTED -> "I can't restart the phone because this Shizuku version is too old."
+        ShizukuState.NOT_INSTALLED ->
+            "I can't restart the phone because Shizuku isn't installed. You can set up restarting without it in my settings."
+        else -> "I can't restart the phone because Shizuku isn't running. You can set up restarting without it in my settings."
     }
 }

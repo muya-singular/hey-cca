@@ -11,31 +11,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RebootControllerTest {
-    @Test fun rebootsOnlyWhenReady() = runBlocking {
+    private val used = mutableListOf<String>()
+
+    private fun run(
+        owner: OwnerReboot = OwnerReboot.NotOwner,
+        state: ShizukuState = ShizukuState.NOT_RUNNING,
+        shizuku: PrivilegedResult = PrivilegedResult.Dispatched,
+        wireless: PrivilegedResult? = null,
+    ) = runBlocking {
+        RebootController(
+            { owner }, { state }, { used += "shizuku"; shizuku }, { if (wireless != null) used += "wireless"; wireless }
+        ).reboot()
+    }
+
+    private fun reason(outcome: RebootOutcome) = (outcome as RebootOutcome.Unavailable).message
+
+    @Test fun shizukuIsUsedOnlyWhenReady() {
         for (state in ShizukuState.entries) {
-            var calls = 0
-            val outcome = RebootController({ OwnerReboot.NotOwner }, { state }) { calls++; PrivilegedResult.Dispatched }.reboot()
-            if (state == ShizukuState.READY) {
-                assertEquals(RebootOutcome.Dispatched, outcome)
-                assertEquals(1, calls)
-            } else {
+            used.clear()
+            val outcome = run(state = state)
+            if (state == ShizukuState.READY) assertEquals(RebootOutcome.Dispatched, outcome) else {
                 assertTrue(outcome is RebootOutcome.Unavailable)
-                assertEquals("must not touch Shizuku when $state", 0, calls)
+                assertTrue("must not touch Shizuku when $state", used.isEmpty())
             }
         }
     }
 
-    @Test fun failureIsReportedWithItsReason() = runBlocking {
-        val outcome = RebootController({ OwnerReboot.NotOwner }, { ShizukuState.READY }) { PrivilegedResult.Failed("exit code 1") }.reboot()
-        assertTrue((outcome as RebootOutcome.Unavailable).message.contains("exit code 1"))
+    @Test fun wirelessDebuggingWorksWithoutShizuku() {
+        assertEquals(RebootOutcome.Dispatched, run(wireless = PrivilegedResult.Dispatched))
+        assertEquals(listOf("wireless"), used)
     }
 
-    @Test fun deviceOwnerNeedsNoShizuku() = runBlocking {
-        var calls = 0
-        fun controller(owner: OwnerReboot) =
-            RebootController({ owner }, { ShizukuState.NOT_RUNNING }) { calls++; PrivilegedResult.Dispatched }
-        assertEquals(RebootOutcome.Dispatched, controller(OwnerReboot.Dispatched).reboot())
-        assertEquals(RebootOutcome.Unavailable("call"), controller(OwnerReboot.Refused("call")).reboot())
-        assertEquals(0, calls)
+    @Test fun wirelessDebuggingBacksUpAFailingShizuku() {
+        val failed = PrivilegedResult.Failed("exit code 1")
+        assertEquals(RebootOutcome.Dispatched, run(state = ShizukuState.READY, shizuku = failed, wireless = PrivilegedResult.Dispatched))
+        assertEquals(listOf("shizuku", "wireless"), used)
+    }
+
+    @Test fun failuresAreReportedWithTheirReason() {
+        assertTrue("exit code 1" in reason(run(state = ShizukuState.READY, shizuku = PrivilegedResult.Failed("exit code 1"))))
+        assertTrue("Wi-Fi" in reason(run(wireless = PrivilegedResult.Failed("Connect to Wi-Fi"))))
+        assertTrue("Shizuku isn't running" in reason(run()))
+    }
+
+    @Test fun deviceOwnerComesFirst() {
+        assertEquals(RebootOutcome.Dispatched, run(owner = OwnerReboot.Dispatched, state = ShizukuState.READY))
+        assertEquals("call", reason(run(owner = OwnerReboot.Refused("call"), state = ShizukuState.READY)))
+        assertTrue(used.isEmpty())
     }
 }
