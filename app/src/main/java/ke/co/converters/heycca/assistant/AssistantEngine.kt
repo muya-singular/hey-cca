@@ -61,6 +61,11 @@ class AssistantEngine(
         }
     }
 
+    /** Drops an old "Shizuku isn't running" message once restarting works. */
+    fun onRestartAvailable() {
+        if (_state.value.phase == Phase.ERROR) _state.value = AssistantUiState(response = "Phone restart is ready.")
+    }
+
     fun submitText(text: String) {
         if (text.isNotBlank()) startTurn { handle(listOf(text.trim())) }
     }

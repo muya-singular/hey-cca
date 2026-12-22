@@ -21,12 +21,14 @@ import ke.co.converters.heycca.integrations.whatsapp.WhatsAppController
 import ke.co.converters.heycca.shizuku.PrivilegedCommandExecutor
 import ke.co.converters.heycca.shizuku.RebootController
 import ke.co.converters.heycca.shizuku.ShizukuManager
+import ke.co.converters.heycca.shizuku.ShizukuState
 import ke.co.converters.heycca.voice.SpeechRecognitionManager
 import ke.co.converters.heycca.voice.TextToSpeechManager
 import ke.co.converters.heycca.voice.WakeWordManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class HeyPApplication : Application() {
     val graph by lazy { AppGraph(this) }
@@ -46,6 +48,9 @@ class HeyPApplication : Application() {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         graph.shizuku.start()
+        graph.scope.launch {
+            graph.shizuku.state.collect { if (it == ShizukuState.READY) graph.engine.onRestartAvailable() }
+        }
     }
 }
 

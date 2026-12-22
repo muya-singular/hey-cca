@@ -19,6 +19,8 @@ jobs:
     name: Compile, test and package APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v5
 
@@ -36,8 +38,8 @@ jobs:
       - name: Reuse the debug signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: heyp-debug-keystore-v1
+          path: /home/runner/.android/debug.keystore
+          key: heyp-debug-keystore-v2
 
       - name: Run unit tests and build debug APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
@@ -51,6 +53,7 @@ jobs:
           grep -E "sdkVersion|targetSdkVersion|native-code" /tmp/badging
           unzip -l "$APK" | grep -E "wakeword/(model/encoder.onnx|hello_peter.txt)"
           "$TOOLS/apksigner" verify --print-certs "$APK"
+          ls -l /home/runner/.android/debug.keystore
           ls -l "$APK"; sha256sum "$APK"
 
       - uses: actions/upload-artifact@v4

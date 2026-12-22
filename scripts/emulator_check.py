@@ -99,6 +99,20 @@ screenshot("settings")
 shell("input keyevent BACK")
 find("Tap to speak|That didn't work", 60)
 
+for permission in ("RECORD_AUDIO", "POST_NOTIFICATIONS"):
+    shell(f"pm grant {APP} android.permission.{permission}")
+tap(next(n for n in nodes() if n.get("checkable") == "true"))
+find("Listening on this phone only", 40)
+screenshot("listening")
+shell("input keyevent HOME")
+time.sleep(8)
+service = shell(f"dumpsys activity services {APP}/.voice.WakeWordService")
+if "isForeground=true" not in service:
+    raise SystemExit("FAIL: background listening stopped\n" + service)
+shell(f"am start -W -n {APP}/.MainActivity")
+find("Listening on this phone only", 20)
+print("PASS: background listening keeps running on Android 16")
+
 before = boot_id()
 print("Boot id before:", before)
 say("restart my phone")
@@ -108,6 +122,15 @@ while time.time() < deadline:
     if len(now) == 36 and now != before:
         print("Boot id after: ", now)
         print("PASS: Hey P restarted the device through Shizuku")
+        adb("wait-for-device")
+        while time.time() < deadline + 120:
+            if "Turn P back on" in shell("dumpsys notification --noredact", check=False):
+                print("PASS: after the restart, Hey P offers to resume listening")
+                break
+            time.sleep(5)
+        else:
+            print(adb("logcat", "-d", "-t", "300", check=False))
+            raise SystemExit("FAIL: no reminder after the restart")
         break
     time.sleep(2)
 else:
