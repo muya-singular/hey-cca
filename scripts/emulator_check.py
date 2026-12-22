@@ -33,7 +33,7 @@ def nodes():
         return []
 
 
-def find(pattern, seconds=30):
+def find(pattern, seconds=30, package=None):
     end = time.time() + seconds
     while time.time() < end:
         screen = nodes()
@@ -43,6 +43,8 @@ def find(pattern, seconds=30):
             time.sleep(5)
             continue
         for node in screen:
+            if package and node.get("package") != package:
+                continue
             if re.search(pattern, node.get("text", "") + "|" + node.get("content-desc", "")):
                 return node
         time.sleep(1)
@@ -139,14 +141,20 @@ shell(f"am start -W -n {APP}/.MainActivity")
 shell("input swipe 540 700 540 1700 300")
 tap(find("^\\|Settings$", 40))
 tap(find("Start setup"))
-time.sleep(3)
+time.sleep(5)
+print("On top after Start setup:", shell("dumpsys activity activities | grep -m3 -E 'topResumedActivity|ResumedActivity'", check=False))
+print("Texts:", [n.get("text") for n in nodes() if n.get("text")][:25])
+print("Starts:", adb("logcat", "-d", "-s", "ActivityTaskManager:I", check=False)[-1500:])
+SETTINGS = "com.android.settings"
+find("Wireless debugging", 40, SETTINGS)
 shell("settings put global adb_wifi_enabled 1")
 tap(find("(?i)^always allow", 40))
 tap(find("^Allow\\|"))
 time.sleep(2)
-tap(find("^Wireless debugging\\|"))
-tap(find("(?i)pair device with pairing code"))
-code = find(r"^\d{6}\|").get("text")
+print("On top after allowing:", shell("dumpsys activity activities | grep -m3 -E 'topResumedActivity|ResumedActivity'", check=False))
+tap(find("^Wireless debugging\\|", 40, SETTINGS))
+tap(find("(?i)pair device with pairing code", 40, SETTINGS))
+code = find(r"^\d{6}\|", 40, SETTINGS).get("text")
 screenshot("pairing-code")
 shell("cmd statusbar expand-notifications")
 tap(find("(?i)^enter code"))
