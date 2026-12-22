@@ -11,7 +11,7 @@ Built for the Xiaomi Redmi Note 13 Pro 4G on Android 16 / HyperOS 3. Works on ar
 ## Install on the Redmi
 
 1. Open the newest successful **Build Hey P APK** run under **Actions** and download **HeyP-debug-apk**. Unzip it to get `app-debug.apk`.
-2. **Uninstall the old Hey CCA app first.** It was signed with a different key, so Android refuses to update it.
+2. **Uninstall the old Hey CCA app first.** It was signed with a different key, so Android refuses to update it. Hey P itself can be updated in place.
 3. Open `app-debug.apk` on the phone and allow installing from that app if asked.
 4. Start Shizuku. In Hey P, tap **Phone restart**, then **Allow all the time**. It should say **Ready**.
 5. Tap the microphone, allow access, and say "open WhatsApp".
@@ -58,7 +58,7 @@ Scores from synthetic voices at the default sensitivity (40 voices, 120 clips pe
 
 ## Shizuku and restarts
 
-Hey P has one fixed privileged operation, `reboot`, in a Shizuku UserService. It cannot run other shell commands, and it reports the actual reason if a restart fails.
+Hey P has one fixed privileged operation, a restart, which Shizuku runs directly. A Shizuku UserService is the backup, because it does not start on some HyperOS phones. It cannot run other shell commands, and it reports the actual reason if a restart fails.
 
 **After every restart, Shizuku has to start again.** Without root, only Shizuku can regain its ADB connection; Hey P cannot do it, and does not toggle debugging settings. Shizuku 13.6.0 can start itself on Android 13 or later when the phone is on trusted Wi-Fi, but users report this is unreliable on Android 16.
 

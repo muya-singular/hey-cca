@@ -14,8 +14,8 @@ android {
         applicationId = "ke.co.converters.heycca"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0.1"
+        versionCode = 12
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // The Redmi Note 13 Pro is arm64. The emulator tests add x86_64 with -PemulatorAbi.

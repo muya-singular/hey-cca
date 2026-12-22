@@ -115,13 +115,21 @@ print("PASS: background listening keeps running on Android 16")
 
 before = boot_id()
 print("Boot id before:", before)
+log = open(OUT / "restart.log", "w+")
+subprocess.Popen(["adb", "logcat", "-s", "HeyP"], stdout=log)
+time.sleep(2)
 say("restart my phone")
 deadline = time.time() + 240
 while time.time() < deadline:
     now = boot_id()
     if len(now) == 36 and now != before:
         print("Boot id after: ", now)
-        print("PASS: Hey P restarted the device through Shizuku")
+        log.seek(0)
+        lines = log.read()
+        print(lines)
+        if "Direct restart failed" in lines or "Asking Shizuku to run" not in lines:
+            raise SystemExit("FAIL: the restart did not use the direct method")
+        print("PASS: Hey P restarted the device through Shizuku's direct method")
         adb("wait-for-device")
         while time.time() < deadline + 120:
             if "Turn P back on" in shell("dumpsys notification --noredact", check=False):
